@@ -506,3 +506,75 @@ fn a_client_seats_a_general_rider_where_the_server_placed_it() {
         });
     });
 }
+
+/// A client seats a mob on a general vehicle where the vehicle's synced rider places say, as
+/// it does a general rider: the shared pass that seats mobs on other tracked entities, at their
+/// feet, leaves a general vehicle's mob riders where the vehicle's own pass put them.
+#[test]
+#[ignore = "daily"]
+fn a_client_seats_a_mob_on_a_general_vehicle_where_the_server_placed_it() {
+    with_declared(|| {
+        with_client(|game| {
+            let types = game
+                .remote
+                .as_ref()
+                .unwrap()
+                .builtin
+                .get("minecraft:entity_type")
+                .unwrap();
+            let (seat, wolf) = (types.id(KIND).unwrap(), types.id("minecraft:wolf").unwrap());
+            for (id, kind, x) in [(40, seat, 0.5), (41, wolf, 5.5)] {
+                game.handle_packet(C::AddEntity(play::AddEntity {
+                    id,
+                    uuid: id as u128,
+                    kind,
+                    position: [x, 64.0, 0.5],
+                    velocity: [0.0; 3],
+                    pitch: 0,
+                    yaw: 0,
+                    head_yaw: 0,
+                    data: 0,
+                }))
+                .unwrap();
+            }
+            game.handle_packet(C::SetPassengers(play::SetPassengers {
+                vehicle: 40,
+                passengers: vec![41],
+            }))
+            .unwrap();
+            let doubles = |v: [f64; 3]| Tag::List(v.map(|v| Tag::Double(v.to_bits())).to_vec());
+            let mut place = Compound::new();
+            place.insert("Rider".into(), Tag::Int(41));
+            place.insert("Asked".into(), doubles([0.6, 0.85, 0.0]));
+            place.insert("Local".into(), doubles([0.0, 0.4125, 0.5]));
+            place.insert("World".into(), doubles([0.0, -0.25, 0.0]));
+            let mut value = Compound::new();
+            value.insert("Places".into(), Tag::List(vec![Tag::Compound(place)]));
+            let message = horizon_protocol::attachment_sync::Message {
+                holder: Holder::Entity(40),
+                replace: true,
+                changes: vec![horizon_mod_runtime::attachments::AttachmentSync {
+                    namespace: "horizon".into(),
+                    name: "rider_places".into(),
+                    value: Some(value),
+                }],
+            };
+            game.remote_attachment_sync(
+                &horizon_protocol::attachment_sync::encode(&message).unwrap(),
+            );
+            // `tick_remote`'s order: the rows ease, then the riders sit (`position_riders`).
+            for _ in 0..3 {
+                game.tick_remote_entities(true);
+                game.position_riders();
+            }
+            let wolf = game.mobs.iter().find(|m| m.id == 41).unwrap().position;
+            // Yaw 0: the local +z stays +z; 64 + 0.4125 - 0.25 high.
+            assert!(
+                (wolf.x - 0.5).abs() < 1e-9
+                    && (wolf.y - 64.1625).abs() < 1e-9
+                    && (wolf.z - 1.0).abs() < 1e-9,
+                "at {wolf:?}"
+            );
+        });
+    });
+}

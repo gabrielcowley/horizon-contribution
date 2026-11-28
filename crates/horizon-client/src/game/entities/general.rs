@@ -628,6 +628,11 @@ pub struct GeneralStore {
     /// Each general vehicle's kept rider places, by the vehicle's id: the
     /// copy of its `horizon:rider_places` attachment every seat read takes.
     pub(in crate::game) rider_places: FxHashMap<u32, Vec<riders::RiderPlace>>,
+    /// Whether the rows' tick pass is walking the list: a removal swept
+    /// meanwhile waits in `leaving`, since the walk names rows by place.
+    pub(in crate::game) walking: bool,
+    /// Rows a sweep removed during the tick pass, dropped when it ends.
+    pub(in crate::game) leaving: Vec<u32>,
 }
 
 /// Root-to-rider adjacency of the general rows, as a first-child and
