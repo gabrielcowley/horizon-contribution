@@ -188,6 +188,9 @@ fn a_living_crate_falls_as_a_stand_and_rests_at_its_speed() {
         let crate_row = row(game, id).unwrap();
         assert_eq!(crate_row.position.y, 64.0);
         assert!(living(game, id).on_ground);
+        let epoch = game.native_lifecycle.epoch().unwrap();
+        let handle = mod_api::EntityRef::new(epoch, id);
+        assert_eq!(game.entity_on_ground(handle), Some(true), "and a mod's handle reads it");
         assert_eq!(crate_row.velocity.y, -0.08 * f64::from(0.98_f32));
     });
 }
