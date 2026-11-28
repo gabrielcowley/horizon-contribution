@@ -1647,7 +1647,7 @@ impl Game<'_> {
         self.mob_object_tree_nbt(MobObject::Resident(i))
     }
     /// Forget an entity that left the world (its UUID and loaded compound).
-    pub(super) fn forget_entity(&mut self, id: u32) {
+    pub(in crate::game) fn forget_entity(&mut self, id: u32) {
         self.persist.uuids.remove(&id);
         self.persist.score_destroyed.remove(&id);
         self.forget_entity_initialization(mod_api::Holder::Entity(id));

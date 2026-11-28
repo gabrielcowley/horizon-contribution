@@ -251,6 +251,7 @@ impl Game<'_> {
                 Target::General(id) => {
                     self.eject_removed_general_riders(id);
                     self.kill_target_in_level(t);
+                    self.drop_removed_general_row(id);
                 }
                 // The remaining kinds `/kill` already removes with no death.
                 t => self.kill_target_in_level(t),

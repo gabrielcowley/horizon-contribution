@@ -932,3 +932,19 @@ fn summon_answers_a_target_with_a_network_id() {
         );
     });
 }
+
+/// A row that discards itself from its own callback, as Create's seat does once nobody sits on
+/// it, leaves at the removal sweep and ticks no more.
+#[test]
+#[ignore = "daily"]
+fn a_row_that_discards_itself_leaves_at_the_sweep() {
+    with_counter(|game, l| {
+        let row = seeded_row(game, [1, 2, 3, 4], 0);
+        *l.action.lock().unwrap() = OnTick::Remove(row);
+        tick(game);
+        game.native_removals_flush();
+        assert!(row_ids(game).is_empty(), "the row is still listed");
+        tick(game);
+        assert_eq!(*l.trace.lock().unwrap(), [row], "it ticked again");
+    });
+}

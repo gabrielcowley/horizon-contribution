@@ -64,6 +64,9 @@ impl Game<'_> {
             &self.resident_entities.general.rows,
             self.resident_entities.general.mount_writes,
         );
+        // A removal swept during the walk drops its row after it: the walk
+        // names rows by place.
+        self.resident_entities.general.walking = true;
         for index in 0..total {
             let (id, slot, join, mount, at) = {
                 let row = &self.resident_entities.general.rows[index];
@@ -118,6 +121,10 @@ impl Game<'_> {
             // The vehicle's canceled Pre does not stop its passengers: every
             // rider still takes its own ride tick.
             self.tick_general_riders(index, born, catalog, &subscribed, epoch, &mut round);
+        }
+        self.resident_entities.general.walking = false;
+        for id in std::mem::take(&mut self.resident_entities.general.leaving) {
+            self.drop_removed_general_row(id);
         }
         Ok(())
     }
@@ -267,6 +274,8 @@ fn general_row_live(game: &Game<'_>, index: usize, mount: Option<u32>) -> bool {
         .rows
         .get(index)
         .is_some_and(|row| {
-            row.mount == mount && !game.persist.removals.contains(&Target::General(row.id))
+            row.mount == mount
+                && !game.persist.removals.contains(&Target::General(row.id))
+                && !game.resident_entities.general.leaving.contains(&row.id)
         })
 }
