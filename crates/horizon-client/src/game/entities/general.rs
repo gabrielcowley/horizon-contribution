@@ -632,6 +632,11 @@ pub struct GeneralStore {
     /// client-row writes (`entity_client_set_position` and the others) may change, and
     /// only while its tick runs.
     pub client_ticking: Option<u32>,
+    /// Whether the rows' tick pass is walking the list: a removal swept
+    /// meanwhile waits in `leaving`, since the walk names rows by place.
+    pub(in crate::game) walking: bool,
+    /// Rows a sweep removed during the tick pass, dropped when it ends.
+    pub(in crate::game) leaving: Vec<u32>,
 }
 
 /// Root-to-rider adjacency of the general rows, as a first-child and

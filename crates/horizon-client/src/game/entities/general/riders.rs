@@ -356,6 +356,25 @@ impl Game<'_> {
         }
     }
 
+    /// `Entity.setRemoved` reaching the level: the removed row `id` leaves
+    /// the list at the removal sweep, so it ticks, tracks and saves no more
+    /// and its handle stops resolving. A sweep during the rows' tick pass
+    /// leaves it for the pass's end.
+    pub(in crate::game) fn drop_removed_general_row(&mut self, id: u32) {
+        let general = &mut self.resident_entities.general;
+        if general.walking {
+            general.leaving.push(id);
+            return;
+        }
+        let Some(index) = general.rows.iter().position(|row| row.id == id) else {
+            return;
+        };
+        general.rows.remove(index);
+        general.mount_writes += 1;
+        self.forget_saved_rider_places(id);
+        self.forget_entity(id);
+    }
+
     /// A row that loads from a save keeps no rider places: its riders come
     /// back under new ids and are asked again.
     pub(in crate::game) fn forget_saved_rider_places(&mut self, id: u32) {
