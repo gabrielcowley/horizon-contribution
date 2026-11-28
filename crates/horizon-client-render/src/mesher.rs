@@ -18,6 +18,7 @@ pub mod part_tables;
 #[cfg(test)]
 mod part_tables_tests;
 mod sides;
+mod sprite_shift;
 #[cfg(test)]
 #[path = "mesher/source_tests.rs"]
 mod source_tests;
@@ -39,6 +40,7 @@ use horizon_world::{
     registry::BlockStateId,
 };
 pub use mod_geometry::{has_section_geometry, register_section_geometry};
+pub use sprite_shift::{has_block_sprite_shifts, register_block_sprite_shifts, shifted_sprites};
 use mod_tint::ModLayer;
 pub use mod_tint::{
     ModTintValues, has_custom_block_tint_sources, register_block_tint_sources,
@@ -927,6 +929,8 @@ mod mod_geometry_tests;
 #[cfg(test)]
 mod mod_tint_tests;
 #[cfg(test)]
+mod sprite_shift_tests;
+#[cfg(test)]
 mod particle_tests;
 #[cfg(test)]
 mod visibility_tests;
@@ -1039,6 +1043,8 @@ pub struct MeshTables {
     mod_tints: mod_tint::ModTints,
     /// The mods' section geometry renderers (`add_section_geometry`), in registration order.
     section_geometry: Arc<[mod_geometry::Renderer]>,
+    /// The states whose quads mods shift the sprites of (`register_block_sprite_shifts`).
+    sprite_shifts: sprite_shift::SpriteShifts,
     /// Resource packs' Polytone block and fluid colormaps (#11486), and the water's.
     colormaps: Vec<Arc<crate::environment::Colormap>>,
     water_colormap: Option<u16>,
@@ -1322,6 +1328,9 @@ impl MeshTables {
                 cover,
             });
         }
+        let sprite_shifts = sprite_shift::registered().map_or_else(Default::default, |r| {
+            sprite_shift::SpriteShifts::new(r, assets.registry, &render.sprite_layers, info.len())
+        });
         let mut tables = Self {
             solid: info.iter().map(|i| i.solid).collect(),
             full_faces: info
@@ -1342,12 +1351,14 @@ impl MeshTables {
             water_colormap: None,
             mod_tints: mod_tint::ModTints::default(),
             section_geometry: mod_geometry::registered(),
+            sprite_shifts,
         };
         if let Some(registered) = mod_tint::registered() {
             tables.apply_tint_layers(assets.registry, registered, mod_tint_values)?;
-        } else if !tables.section_geometry.is_empty() {
-            tables.mod_tints.values =
-                Some(mod_tint_values.ok_or("section geometry needs game-prepared metadata")?);
+        } else if !tables.section_geometry.is_empty() || !tables.sprite_shifts.slots.is_empty() {
+            tables.mod_tints.values = Some(mod_tint_values.ok_or(
+                "section geometry or a block sprite shift needs game-prepared metadata",
+            )?);
         }
         Ok(tables)
     }
@@ -3040,9 +3051,27 @@ impl Mesher<'_> {
             }
         };
         let neighbour = |n: [i32; 3]| pad.blocks[(cell as isize + step_index(n)) as usize];
+        // A mod's sprite shift (`register_block_sprite_shifts`): the same quad, its UVs moved
+        // into a rectangle of another sprite. It takes no resource pack tile.
+        let shifted = self
+            .tables
+            .sprite_shifts
+            .asked(id, face.layer)
+            .filter(|_| better_grass.is_none())
+            .and_then(|asked| {
+                sprite_shift::ask(
+                    self.tables,
+                    &self.render.sprite_layers,
+                    asked,
+                    tints,
+                    self.nether_shading,
+                    (id, [world.x, world.y, world.z], q.facing),
+                    &q.uv,
+                )
+            });
         let fused = face
             .fusion
-            .filter(|_| better_grass.is_none())
+            .filter(|_| better_grass.is_none() && shifted.is_none())
             .and_then(|rule| {
                 fusion.pick(
                     rule,
@@ -3071,6 +3100,8 @@ impl Mesher<'_> {
                 });
             }
             Pick::Tile(side.tile)
+        } else if shifted.is_some() {
+            Pick::Keep
         } else if let Some(pick) = fused {
             pick
         } else if connected.is_empty() {
@@ -3126,7 +3157,9 @@ impl Mesher<'_> {
         // land where the neighbours are: on a pane, tiles take the cube's own UVs.
         let standard = || q.positions.map(|p| standard_uv(q.facing, p));
         let tiled = !matches!(pick, Pick::Keep);
-        let corners = if better_grass.is_some() || state.pane && tiled {
+        let corners = if let Some((_, uv)) = shifted {
+            vertices(tint, uv)
+        } else if better_grass.is_some() || state.pane && tiled {
             vertices(tint, standard())
         } else {
             // The face's own UVs, already packed: no per-vertex rounding.
@@ -3137,10 +3170,19 @@ impl Mesher<'_> {
         let force_solid = !self.cutout_leaves && state.leaves
             || interior_leaf
             || self.opaque_ice && state.opaque_ice;
-        let own = TileLayer::Layer {
-            layer: face.layer as u16,
-            translucent: face.translucent,
-            opaque: face.opaque,
+        // A shifted quad stays in its own sprite's pass; the target's texels under it are not
+        // known to be opaque, so it keeps the alpha cutout.
+        let own = match shifted {
+            Some((layer, _)) => TileLayer::Layer {
+                layer,
+                translucent: face.translucent,
+                opaque: false,
+            },
+            None => TileLayer::Layer {
+                layer: face.layer as u16,
+                translucent: face.translucent,
+                opaque: face.opaque,
+            },
         };
         let own_translucent = self.translucent(own);
         let tile = |t: TileLayer| in_face_pass(t, own, own_translucent);

@@ -15,6 +15,15 @@ world data and no callable model at render time. Items whose geometry is chosen 
 stack-dependent preparation, ModelData, and the Wire/wasm design below are not implemented
 by that hook. See [Drawing resolved models](../../modding/src/how-to/client/model-drawing.md).
 
+The implemented `register_block_sprite_shifts` hook covers connected textures, the one use of
+neighbour-dependent block models that needs no new geometry: a registered block's baked quads
+drawn with a named sprite ask the mod's `BlockSpriteShift` on the meshing worker, as block tint
+sources and section geometry are asked there, and an answer moves only the quad's UVs to a
+rectangle of another atlas sprite. It reads the same radius-one region tint sources read, relies
+on the existing `setBlocksDirty` remesh of the 26 neighbours, and switches a panicking chooser
+off. It is a worker callback, unlike the owner-thread ModelData evaluation proposed below; it
+does not implement ModelData, geometry selection or item models.
+
 ## Evidence and limits
 
 Vanilla 26.3 was inspected only through `tools/rea_vanilla.py` from

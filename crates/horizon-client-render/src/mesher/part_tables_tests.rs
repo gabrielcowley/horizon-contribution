@@ -67,6 +67,7 @@ pub(super) fn tables(overlay: bool) -> MeshTables {
         animated_layers: vec![],
         mod_tints: ModTints::default(),
         section_geometry: std::sync::Arc::new([]),
+        sprite_shifts: Default::default(),
         colormaps: Vec::new(),
         water_colormap: None,
     }

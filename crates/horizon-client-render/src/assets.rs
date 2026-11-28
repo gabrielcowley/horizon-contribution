@@ -390,6 +390,8 @@ impl RenderAssets {
         sprites.keep_apart(crate::connected::ConnectedTextures::matched_sprites(
             &ctm_rules,
         ));
+        // A mod's sprite shifts find their quads by layer too.
+        sprites.keep_apart(crate::mesher::shifted_sprites());
         let mut models = if draws {
             let _step = crate::spans::startup::step("core.models_bake");
             crate::models::prepare_with_models(root, registry, &mut sprites, &parsed)?

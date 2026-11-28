@@ -67,6 +67,7 @@ pub(super) const IMPORTS: &[&str] = &[
     "CauldronInteractions",
     "SectionGeometryRenderers",
     "SectionGeometryContext",
+    "BlockSpriteShifts",
     "ParticleProviders",
     "EnchantmentDamageEffects",
     "PoiTypeExtensions",
@@ -154,6 +155,7 @@ const EXPORTS: &[&str] = &[
     "BlockTintSource",
     "Interaction",
     "SectionGeometry",
+    "BlockSpriteShift",
     "ParticleProvider",
     "EnchantmentDamageEffect",
     "CommandArgumentType",
@@ -194,8 +196,8 @@ const LOAD_CONTEXTS: &[&str] = &[
 ];
 
 /// The traits the game calls on its worker threads: a mod's structure types and their pieces on
-/// the worldgen workers, its block tint sources, colour resolvers and section geometry on the
-/// meshing workers. They keep no mutable state and get no `Host`.
+/// the worldgen workers, its block tint sources, colour resolvers, section geometry and block
+/// sprite shifts on the meshing workers. They keep no mutable state and get no `Host`.
 const WORKERS: &[&str] = &[
     "BlockEntityTransform",
     "StructureType",
@@ -203,6 +205,7 @@ const WORKERS: &[&str] = &[
     "BlockTintSource",
     "BiomeColorResolver",
     "SectionGeometry",
+    "BlockSpriteShift",
 ];
 
 /// What a call of `method` is to the runtime, for its limits and its wait. A method given the

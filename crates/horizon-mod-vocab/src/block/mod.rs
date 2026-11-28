@@ -9,6 +9,7 @@ pub(crate) mod block_screen_effect;
 // hidden: a module of game-side types; mods use their re-exports
 #[doc(hidden)]
 pub mod block_sprites;
+pub(crate) mod block_sprite_shift;
 pub(crate) mod block_state;
 pub(crate) mod block_state_range;
 pub(crate) mod block_states;

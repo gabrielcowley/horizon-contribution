@@ -180,11 +180,13 @@ impl MeshTables {
     ) -> crate::Result<()> {
         let sources = has_custom_sources(by_block);
         // Section geometry reads the same values through its `level`.
-        let values =
-            if sources || !self.section_geometry.is_empty() {
-                Some(values.ok_or(
-                    "a block tint source or section geometry needs game-prepared metadata",
-                )?)
+        let values = if sources
+            || !self.section_geometry.is_empty()
+            || !self.sprite_shifts.slots.is_empty()
+        {
+            Some(values.ok_or(
+                "a block tint source, section geometry or a block sprite shift needs game-prepared metadata",
+            )?)
             } else {
                 None
             };

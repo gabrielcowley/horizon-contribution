@@ -626,11 +626,13 @@ pub(super) fn register_render_pipelines(role: ExecutionRole) {
 }
 
 /// The native mods' meshing registrations, kept once at start, before resources load: colour
-/// resolvers, then the block tint sources that read them, then section geometry renderers.
+/// resolvers, then the block tint sources that read them, then section geometry renderers, then
+/// block sprite shifts.
 pub(super) fn register_meshing(role: ExecutionRole) {
     register_color_resolvers(role);
     register_block_tint_sources(role);
     add_section_geometry(role);
+    register_block_sprite_shifts(role);
 }
 
 /// The native mods' colour resolvers (`native_register_color_resolvers`), kept once at start,
@@ -663,6 +665,16 @@ fn add_section_geometry(role: ExecutionRole) {
     let mut registry = mod_api::SectionGeometryRegistry::default();
     Game::native_add_section_geometry(&RegistrationContext::new(), &mut registry);
     horizon_client::mesher::register_section_geometry(registry.into_renderers());
+}
+/// The native mods' block sprite shifts (`native_register_block_sprite_shifts`), kept once at
+/// start, before resources load; every resource load applies them to its mesh tables.
+fn register_block_sprite_shifts(role: ExecutionRole) {
+    if !role.is_client() {
+        return;
+    }
+    let mut registry = mod_api::BlockSpriteShiftRegistry::default();
+    Game::native_register_block_sprite_shifts(&RegistrationContext::new(), &mut registry);
+    horizon_client::mesher::register_block_sprite_shifts(registry.into_entries());
 }
 /// The native mods' entity renderers (`native_register_entity_renderers`), kept once at start,
 /// before resources load; every resource load resolves each type's renderer.
