@@ -400,12 +400,15 @@ impl Game<'_> {
         }
     }
 
-    /// A vehicle whose `seat_*_mobs` pass places its mob riders itself.
+    /// A vehicle whose `seat_*_mobs` pass places its mob riders itself: a
+    /// general row seats its mob riders (a client's other players among
+    /// them) at its kept rider places in `seat_static_mobs`.
     fn seats_own_riders(&self, vehicle: u32) -> bool {
         self.boats.iter().any(|b| b.id == vehicle)
             || self.carts.iter().any(|c| c.id == vehicle)
             || self.cushions.iter().any(|c| c.id == vehicle)
             || self.tnts.iter().any(|t| t.id == vehicle && t.id != 0)
+            || self.is_general_row(vehicle)
     }
 
     /// `Entity.getPassengerRidingPosition` of a vehicle: where the feet of a
