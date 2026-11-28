@@ -18,10 +18,10 @@ pub mod part_tables;
 #[cfg(test)]
 mod part_tables_tests;
 mod sides;
-mod sprite_shift;
 #[cfg(test)]
 #[path = "mesher/source_tests.rs"]
 mod source_tests;
+mod sprite_shift;
 use crate::connected::{Pick, TileLayer};
 use crate::{
     assets::{Assets, RenderAssets},
@@ -40,7 +40,6 @@ use horizon_world::{
     registry::BlockStateId,
 };
 pub use mod_geometry::{has_section_geometry, register_section_geometry};
-pub use sprite_shift::{has_block_sprite_shifts, register_block_sprite_shifts, shifted_sprites};
 use mod_tint::ModLayer;
 pub use mod_tint::{
     ModTintValues, has_custom_block_tint_sources, register_block_tint_sources,
@@ -49,6 +48,7 @@ pub use mod_tint::{
 #[cfg(test)]
 pub(crate) use sides::sort_tinted;
 pub use sides::{Part, Sides, group_parts};
+pub use sprite_shift::{has_block_sprite_shifts, register_block_sprite_shifts, shifted_sprites};
 use std::sync::Arc;
 
 /// `Vertex::normal` of a baked-colour quad of an `entitySolid` model: the render type culls
@@ -929,9 +929,9 @@ mod mod_geometry_tests;
 #[cfg(test)]
 mod mod_tint_tests;
 #[cfg(test)]
-mod sprite_shift_tests;
-#[cfg(test)]
 mod particle_tests;
+#[cfg(test)]
+mod sprite_shift_tests;
 #[cfg(test)]
 mod visibility_tests;
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1356,9 +1356,10 @@ impl MeshTables {
         if let Some(registered) = mod_tint::registered() {
             tables.apply_tint_layers(assets.registry, registered, mod_tint_values)?;
         } else if !tables.section_geometry.is_empty() || !tables.sprite_shifts.slots.is_empty() {
-            tables.mod_tints.values = Some(mod_tint_values.ok_or(
-                "section geometry or a block sprite shift needs game-prepared metadata",
-            )?);
+            tables.mod_tints.values =
+                Some(mod_tint_values.ok_or(
+                    "section geometry or a block sprite shift needs game-prepared metadata",
+                )?);
         }
         Ok(tables)
     }

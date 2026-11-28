@@ -79,18 +79,22 @@ fn fixture() -> Fixture {
         }),
     );
     // Two textures with different pixels, so they never share a layer.
-    for (name, pixel) in [("casing", [90, 90, 90, 255]), ("casing_connected", [200, 120, 40, 255])] {
+    for (name, pixel) in [
+        ("casing", [90, 90, 90, 255]),
+        ("casing_connected", [200, 120, 40, 255]),
+    ] {
         let file = path.join(format!("assets/fixture/textures/block/{name}.png"));
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         let mut encoder = png::Encoder::new(std::fs::File::create(file).unwrap(), 1, 1);
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
-        encoder.write_header().unwrap().write_image_data(&pixel).unwrap();
+        encoder
+            .write_header()
+            .unwrap()
+            .write_image_data(&pixel)
+            .unwrap();
     }
-    let facts = BTreeMap::from([(
-        "minecraft:stone".into(),
-        json!({"schema":{},"states":[{}]}),
-    )]);
+    let facts = BTreeMap::from([("minecraft:stone".into(), json!({"schema":{},"states":[{}]}))]);
     let mut sprites = crate::sprites::Sprites::new(
         horizon_assets::resource_source::ResourceSource::directory(path.clone()),
     );
@@ -143,11 +147,18 @@ fn fixture() -> Fixture {
     let maps = path.join("assets/minecraft/textures/colormap");
     std::fs::create_dir_all(&maps).unwrap();
     for name in ["grass", "foliage", "dry_foliage"] {
-        let mut encoder =
-            png::Encoder::new(std::fs::File::create(maps.join(format!("{name}.png"))).unwrap(), 1, 1);
+        let mut encoder = png::Encoder::new(
+            std::fs::File::create(maps.join(format!("{name}.png"))).unwrap(),
+            1,
+            1,
+        );
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
-        encoder.write_header().unwrap().write_image_data(&[255; 4]).unwrap();
+        encoder
+            .write_header()
+            .unwrap()
+            .write_image_data(&[255; 4])
+            .unwrap();
     }
     write(
         "data/minecraft/worldgen/biome/plains.json",
@@ -381,7 +392,10 @@ fn a_shifted_quad_moves_only_its_uvs_into_the_targets_rectangle() {
         m.solid
             .chunks(4)
             .filter(|q| !q.iter().all(|v| v.pos[1] == 5.0 && v.pos[0] >= 15.0))
-            .flat_map(|q| q.iter().map(|v| (v.pos.map(f32::to_bits), v.uv, v.layer, v.color)))
+            .flat_map(|q| {
+                q.iter()
+                    .map(|v| (v.pos.map(f32::to_bits), v.uv, v.layer, v.color))
+            })
             .collect()
     };
     assert_eq!(others(&shifted), others(&baked));
@@ -420,7 +434,12 @@ fn a_panicking_chooser_is_asked_no_more_and_its_quads_draw_as_baked() {
     for _ in 0..2 {
         let mesh = f.mesh(&tables, &region);
         assert_eq!(mesh.solid.len(), baked.solid.len());
-        assert!(mesh.solid.iter().zip(&baked.solid).all(|(a, b)| a.uv == b.uv && a.layer == b.layer));
+        assert!(
+            mesh.solid
+                .iter()
+                .zip(&baked.solid)
+                .all(|(a, b)| a.uv == b.uv && a.layer == b.layer)
+        );
     }
     assert_eq!(chooser.0.load(Ordering::Relaxed), 1);
     assert!(tables.sprite_shifts.slots[0].registration.failed());
@@ -428,7 +447,10 @@ fn a_panicking_chooser_is_asked_no_more_and_its_quads_draw_as_baked() {
 
 #[test]
 fn an_answer_moves_the_uvs_or_is_refused() {
-    let layers = BTreeMap::from([("minecraft:block/glass".to_owned(), 4), (SHEET.to_owned(), 9)]);
+    let layers = BTreeMap::from([
+        ("minecraft:block/glass".to_owned(), 4),
+        (SHEET.to_owned(), 9),
+    ]);
     let whole = [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]];
     let shift = |sprite: &str, rect| SpriteShift {
         sprite: sprite.into(),
@@ -447,7 +469,9 @@ fn an_answer_moves_the_uvs_or_is_refused() {
     );
     // Flipped rectangles mirror the tile.
     assert_eq!(
-        resolve(&layers, &shift(SHEET, [1.0, 0.0, 0.0, 1.0]), &whole).unwrap().1[0],
+        resolve(&layers, &shift(SHEET, [1.0, 0.0, 0.0, 1.0]), &whole)
+            .unwrap()
+            .1[0],
         [1.0, 0.0]
     );
     for refused in [

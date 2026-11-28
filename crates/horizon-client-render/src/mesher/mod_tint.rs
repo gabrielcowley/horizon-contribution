@@ -187,9 +187,9 @@ impl MeshTables {
             Some(values.ok_or(
                 "a block tint source, section geometry or a block sprite shift needs game-prepared metadata",
             )?)
-            } else {
-                None
-            };
+        } else {
+            None
+        };
         let mut mod_tints = ModTints {
             values,
             ..Default::default()

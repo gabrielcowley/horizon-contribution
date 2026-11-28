@@ -47,9 +47,7 @@ static REGISTERED: OnceLock<BTreeMap<String, Arc<Registration>>> = OnceLock::new
 
 /// Sets the native mods' block sprite shifts, once, before the resources first load; each later
 /// [`MeshTables::new`] applies them. False when already set.
-pub fn register_block_sprite_shifts(
-    entries: BTreeMap<String, Arc<BlockSpriteShiftEntry>>,
-) -> bool {
+pub fn register_block_sprite_shifts(entries: BTreeMap<String, Arc<BlockSpriteShiftEntry>>) -> bool {
     // Blocks sharing one registration share its failure too.
     let mut kept: Vec<(*const BlockSpriteShiftEntry, Arc<Registration>)> = Vec::new();
     let by_block = entries
@@ -254,7 +252,11 @@ pub(super) fn resolve(
     uv: &[[f32; 2]; 4],
 ) -> Result<(u16, [[f32; 2]; 4]), String> {
     let [u0, v0, u1, v1] = shift.rect;
-    if !shift.rect.iter().all(|c| c.is_finite() && (0.0..=1.0).contains(c)) {
+    if !shift
+        .rect
+        .iter()
+        .all(|c| c.is_finite() && (0.0..=1.0).contains(c))
+    {
         return Err(format!("a rectangle outside 0 to 1: {:?}", shift.rect));
     }
     let named = if shift.sprite.contains(':') {

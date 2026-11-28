@@ -72,7 +72,12 @@ pub trait BlockSpriteShifts {
     /// (`mymod:casing`) or vanilla's; sprites are block atlas sprites (`mymod:block/casing`), and
     /// one with no namespace is `minecraft:`'s. A later registration for a block replaces the
     /// earlier one.
-    fn register(&mut self, blocks: Vec<String>, sprites: Vec<String>, shift: Arc<dyn BlockSpriteShift>);
+    fn register(
+        &mut self,
+        blocks: Vec<String>,
+        sprites: Vec<String>,
+        shift: Arc<dyn BlockSpriteShift>,
+    );
 }
 
 /// One block's shift, as the game keeps it: the sprites it may shift and the chooser.
@@ -95,7 +100,12 @@ pub struct BlockSpriteShiftRegistry {
 }
 
 impl BlockSpriteShifts for BlockSpriteShiftRegistry {
-    fn register(&mut self, blocks: Vec<String>, sprites: Vec<String>, shift: Arc<dyn BlockSpriteShift>) {
+    fn register(
+        &mut self,
+        blocks: Vec<String>,
+        sprites: Vec<String>,
+        shift: Arc<dyn BlockSpriteShift>,
+    ) {
         self.registrations.push((blocks, sprites, shift));
     }
 }
@@ -153,7 +163,11 @@ mod tests {
             vec!["a:block/casing".into()],
             Arc::new(Never),
         );
-        registry.register(vec!["a:window".into()], vec!["block/glass".into()], Arc::new(Never));
+        registry.register(
+            vec!["a:window".into()],
+            vec!["block/glass".into()],
+            Arc::new(Never),
+        );
         let entries = registry.into_entries();
         assert_eq!(entries["a:casing"].sprites, ["a:block/casing"]);
         assert_eq!(entries["a:window"].sprites, ["minecraft:block/glass"]);
