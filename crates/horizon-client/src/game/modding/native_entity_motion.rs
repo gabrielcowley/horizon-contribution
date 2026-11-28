@@ -257,6 +257,13 @@ impl Game<'_> {
         if let Some(g) = self.native_target_guest(t) {
             return Some(g.on_ground);
         }
+        // A general row is outside the entity walk: a living body keeps its
+        // own `onGround`, and a row without one never stands on a block.
+        if let Target::General(id) = t {
+            let rows = &self.resident_entities.general.rows;
+            let row = rows.iter().find(|row| row.id == id)?;
+            return Some(row.living.as_ref().is_some_and(|living| living.on_ground));
+        }
         Some(
             self.native_walk_entity(entity.id())
                 .is_some_and(|h| with_entity!(self, h, e => e.on_ground())),
