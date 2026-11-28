@@ -1,3 +1,3 @@
-ids = ["type:ParticleOptions"]
-why = "ParticleOptions gains state, four numbers that seed ModParticle::state of each particle a mod's ParticleProvider moves, as its color now seeds the particle's rgba, from add_particle and from send_particles (carried to clients for a mod's own type). The record a mod hands over carries the new field, so every call that takes ParticleOptions changes layout."
+ids = ["type:ParticleOptions", "type:Scene", "type:SceneParticle"]
+why = "ParticleOptions gains state, four numbers that seed ModParticle::state of each particle a mod's ParticleProvider moves, as its color now seeds the particle's rgba, from add_particle and from send_particles (carried to clients for a mod's own type). The record a mod hands over carries the new field, so every call that takes ParticleOptions, and a screen scene's particles (SceneParticle, in Scene), change layout."
 migrate = "Rebuild mods against this version. Code that builds ParticleOptions with a literal sets state ([0.0; 4] keeps the old behaviour); the constructors set it to zero."
