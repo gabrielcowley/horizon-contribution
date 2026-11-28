@@ -1793,6 +1793,7 @@ pub(super) fn mod_particles_ok(
         && speed.is_finite()
         && speed.abs() <= f32::MAX as f64
         && options.color.into_iter().all(f32::is_finite)
+        && options.state.into_iter().all(f64::is_finite)
         && options.to_color.into_iter().all(f32::is_finite)
         && options.scale.is_finite()
 }

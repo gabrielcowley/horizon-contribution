@@ -654,8 +654,9 @@ fn particle_record_has_declared_field_bytes() {
         )),
         legacy_entity_effect: Some(true),
         legacy_trail_lifetime: true,
+        state: [1.0, -2.5, 0.0, 64.0],
     };
-    // Nested tuples add no framing: two groups allow all twelve fields to be decoded
+    // Nested tuples add no framing: three groups allow all thirteen fields to be decoded
     // with the same declared types despite Wire's six-element tuple limit.
     fields(
         particle,
@@ -683,6 +684,7 @@ fn particle_record_has_declared_field_bytes() {
                 Some(true),
                 true,
             ),
+            ([1.0f64, -2.5, 0.0, 64.0],),
         ),
     );
     let kind = BlockEntityTypeKey::from_slot(0).unwrap();

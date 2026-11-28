@@ -32,15 +32,17 @@ pub struct ModParticle {
     pub lifetime: i32,
     /// `SingleQuadParticle.quadSize`: the billboard's half-width in blocks.
     pub size: f32,
-    /// `Particle.rCol/gCol/bCol/alpha`, each 0 to 1.
+    /// `Particle.rCol/gCol/bCol/alpha`, each 0 to 1. It starts as the spawn's
+    /// `ParticleOptions::color` (white by default) times the declared start alpha.
     pub rgba: [f32; 4],
     /// The sprite drawn, an index in the sprite set `particles/<path>.json` lists (the last one
     /// when it is past the list).
     pub frame: u32,
     /// `Particle.remove()`: set it to expire the particle before its lifetime is up.
     pub removed: bool,
-    /// Four numbers that stay with this particle from one tick to the next, zero when it
-    /// spawns.
+    /// Four numbers that stay with this particle from one tick to the next. It spawns with the
+    /// spawn's `ParticleOptions::state` (zero by default), whether a client added it or a
+    /// server sent it.
     pub state: [f64; 4],
 }
 

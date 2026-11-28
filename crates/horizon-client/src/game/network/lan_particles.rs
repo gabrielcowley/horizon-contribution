@@ -14,6 +14,7 @@ use horizon_protocol::{
     entity_data::{
         LEGACY_AMBIENT_ENTITY_EFFECT_PARTICLE_ID, LEGACY_ENTITY_EFFECT_PARTICLE_ID,
         MOD_PARTICLE_ID, Particle, ParticleData, PositionSource as NetworkPositionSource,
+        SEEDED_MOD_PARTICLE_ID,
     },
     packets::play::{self, Clientbound as C},
 };
@@ -127,6 +128,25 @@ fn legacy_effect_options(particle: &Particle) -> Option<ParticleOptions> {
         legacy_entity_effect: Some(ambient),
         ..ParticleOptions::simple(ParticleType::EntityEffect)
     })
+}
+
+/// A native mod's particle as a server sent it: its type by name, with the spawn's state and
+/// colour when it carries them, which seed each particle its provider moves. None for any other
+/// particle, and for a server's numbers that aren't finite.
+fn mod_particle_options(particle: &Particle) -> Option<ParticleOptions> {
+    match (particle.id, particle.data.as_ref()?) {
+        (MOD_PARTICLE_ID, ParticleData::Mod(name)) => Some(ParticleOptions::named(name.clone())),
+        (SEEDED_MOD_PARTICLE_ID, ParticleData::SeededMod { name, state, color }) => {
+            let finite =
+                state.iter().all(|v| v.is_finite()) && color.iter().all(|v| v.is_finite());
+            finite.then(|| ParticleOptions {
+                state: *state,
+                color: *color,
+                ..ParticleOptions::named(name.clone())
+            })
+        }
+        _ => None,
+    }
 }
 
 /// `ServerLevel.sendParticles` of one soul particle moving by `velocity`
@@ -439,10 +459,8 @@ impl Game<'_> {
         if let Some(options) = legacy_effect_options(p).filter(|_| self.older_server()) {
             return Some(options);
         }
-        if p.id == MOD_PARTICLE_ID
-            && let Some(ParticleData::Mod(name)) = &p.data
-        {
-            return Some(ParticleOptions::named(name.clone()));
+        if p.horizon_only() {
+            return mod_particle_options(p);
         }
         let name = self
             .remote
@@ -992,6 +1010,59 @@ pub(in crate::game) mod tests {
             })
             .is_none()
         );
+    }
+
+    /// A mod's particle sent with its spawn's state and colour reaches the client with both,
+    /// as `count` copies of one particle; one sent with the defaults keeps the unseeded bytes.
+    #[test]
+    fn a_mod_particle_carries_its_spawn_state_and_colour_to_the_client() {
+        let (hub, _near, _far) = test_hub("ModParticleStateTest", vec![], None);
+        let sent = |options: &ParticleOptions| {
+            let packet = C::LevelParticles(play::LevelParticles {
+                particle: hub.particle(options, None).unwrap(),
+                override_limiter: false,
+                always_show: false,
+                pos: [0.0, 64.0, 0.0],
+                dist: [0.0; 3],
+                max_speed: [0.0; 3],
+                count: 20,
+                randomization: 0,
+            })
+            .encode();
+            let mut r = horizon_protocol::buf::Reader::new(&packet);
+            let id = r.varint().unwrap();
+            let C::LevelParticles(p) = C::decode(id, r.rest()).unwrap() else {
+                panic!("not a particle packet");
+            };
+            assert_eq!(p.count, 20);
+            p.particle
+        };
+        let seeded = ParticleOptions {
+            state: [2.0, 0.25, 1.5, -64.0],
+            color: [0.5, 0.25, 1.0, 0.75],
+            ..ParticleOptions::named("mymod:orbit")
+        };
+        let particle = sent(&seeded);
+        assert!(particle.horizon_only());
+        let received = mod_particle_options(&particle).unwrap();
+        assert_eq!(received.mod_particle.as_deref(), Some("mymod:orbit"));
+        assert_eq!(
+            (received.state, received.color),
+            ([2.0, 0.25, 1.5, -64.0], [0.5, 0.25, 1.0, 0.75])
+        );
+        let plain = sent(&ParticleOptions::named("mymod:orbit"));
+        assert_eq!(
+            (plain.id, &plain.data),
+            (MOD_PARTICLE_ID, &Some(ParticleData::Mod("mymod:orbit".into())))
+        );
+        let received = mod_particle_options(&plain).unwrap();
+        assert_eq!((received.state, received.color), ([0.0; 4], [1.0; 4]));
+        // A server's number that isn't finite draws nothing.
+        let mut bad = particle;
+        if let Some(ParticleData::SeededMod { state, .. }) = &mut bad.data {
+            state[1] = f64::NAN;
+        }
+        assert!(mod_particle_options(&bad).is_none());
     }
 
     /// The Nether's evaporation smoke (ALTERNATIVE, dist 1, speed 0) lands

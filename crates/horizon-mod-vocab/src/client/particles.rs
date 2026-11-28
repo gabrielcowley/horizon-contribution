@@ -30,7 +30,10 @@ pub struct ParticleOptions {
     pub ty: ParticleKey,
     /// `BlockParticleOption`: the block's particle sprite and terrain tint.
     pub block: Option<(String, u32)>,
-    /// RGB(A) for dust, spells, entity effects and tinted leaves.
+    /// RGB(A) for dust, spells, entity effects and tinted leaves. For a mod's own type whose
+    /// particles a [`crate::client::particle_providers::ParticleProvider`] moves, each particle
+    /// starts with it as its [`ModParticle::rgba`](crate::client::particle_providers::ModParticle::rgba),
+    /// multiplied into the declared start (white, at the declared `alpha`).
     pub color: [f32; 4],
     /// `DustParticleOptions.scale`, `PowerParticleOption.power`, `SpellParticleOption.power`,
     /// `SculkChargeParticleOptions.roll`, `ShriekParticleOption.delay`.
@@ -57,6 +60,14 @@ pub struct ParticleOptions {
     pub legacy_entity_effect: Option<bool>,
     /// Older trails choose their lifetime in the provider rather than on the wire.
     pub legacy_trail_lifetime: bool,
+    /// Four numbers a mod's own particle type starts with: each particle its
+    /// [`crate::client::particle_providers::ParticleProvider`] moves sees them as its
+    /// [`ModParticle::state`](crate::client::particle_providers::ModParticle::state) from its
+    /// first tick, as a NeoForge `ParticleType`'s own options reach its provider. Zero by default.
+    /// A type with no provider, vanilla's included, ignores them. `add_particle` passes them to
+    /// the particle it makes; `send_particles` carries them, and `color`, to every client that
+    /// draws the type, for each of its `count` particles. Every number must be finite.
+    pub state: [f64; 4],
 }
 impl ParticleOptions {
     /// Construct an option for a retained vanilla or custom sprite-provider key.
@@ -65,6 +76,7 @@ impl ParticleOptions {
             ty,
             legacy_entity_effect: None,
             legacy_trail_lifetime: false,
+            state: [0.0; 4],
             block: None,
             color: [1.0; 4],
             scale: 1.0,

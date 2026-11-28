@@ -2069,7 +2069,16 @@ impl ParticleEngine {
                     .unwrap_or(0);
                 q.set = Some(set);
                 q.behaviour = Behaviour::Controlled { translucent: true };
-                q.controller = Some(Box::new(native::Provided::new(provider, frame as u32)));
+                // The spawn's colour tints the declared start (white, at its declared alpha),
+                // and its state is the provider's from the first tick.
+                for (c, spawn) in q.rgba.iter_mut().zip(o.color) {
+                    *c = (*c * spawn).clamp(0.0, 1.0);
+                }
+                q.controller = Some(Box::new(native::Provided::new(
+                    provider,
+                    frame as u32,
+                    o.state,
+                )));
             }
             return Some(q);
         }

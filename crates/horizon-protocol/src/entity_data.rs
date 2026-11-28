@@ -166,11 +166,23 @@ pub enum ParticleData {
     /// Horizon extension: a native mod's own particle type, by its namespaced
     /// name (`mymod:spark`). Vanilla has no id for it; see `MOD_PARTICLE_ID`.
     Mod(String),
+    /// Horizon extension: a native mod's own particle type with the numbers its spawn gave
+    /// it (`ParticleOptions.state` and `color`), which seed each particle its provider moves.
+    /// Sent as `SEEDED_MOD_PARTICLE_ID`, only when they differ from `Mod`'s zero state and
+    /// white colour, so an unseeded mod particle keeps `Mod`'s bytes.
+    SeededMod {
+        name: String,
+        state: [f64; 4],
+        color: [f32; 4],
+    },
 }
 /// Horizon extension for a native mod's particle type. Vanilla's
 /// `minecraft:particle_type` ids are registry ids and never negative, so this
 /// one cannot collide with a vanilla type.
 pub const MOD_PARTICLE_ID: i32 = -1;
+/// Horizon extension for a native mod's particle type with its spawn's numbers
+/// (`ParticleData::SeededMod`): the name, then four doubles of state and four floats of colour.
+pub const SEEDED_MOD_PARTICLE_ID: i32 = -4;
 /// Adapter markers: pre-1.20.5 spell providers take their RGB from the spawn velocity.
 pub const LEGACY_ENTITY_EFFECT_PARTICLE_ID: i32 = -2;
 pub const LEGACY_AMBIENT_ENTITY_EFFECT_PARTICLE_ID: i32 = -3;
@@ -182,11 +194,30 @@ pub enum PositionSource {
     Entity { id: i32, y_offset: f32 },
 }
 impl Particle {
-    /// A native mod's particle travels as `MOD_PARTICLE_ID` (-1) plus its name.
-    /// Vanilla reads the id with `IdMap.byIdOrThrow`, which throws on -1 and
-    /// drops the connection, so such a particle may only go to Horizon clients.
+    /// A native mod's particle travels as `MOD_PARTICLE_ID` (-1) plus its name, or
+    /// `SEEDED_MOD_PARTICLE_ID` (-4) plus its name and spawn numbers. Vanilla reads the id
+    /// with `IdMap.byIdOrThrow`, which throws on a negative id and drops the connection, so
+    /// such a particle may only go to Horizon clients.
     pub fn horizon_only(&self) -> bool {
-        matches!(self.data, Some(ParticleData::Mod(_)))
+        matches!(
+            self.data,
+            Some(ParticleData::Mod(_) | ParticleData::SeededMod { .. })
+        )
+    }
+    /// A native mod's particle by its namespaced name, carrying the spawn's `state` and
+    /// `color` only when they differ from the defaults (zero, white).
+    pub fn of_mod(name: String, state: [f64; 4], color: [f32; 4]) -> Self {
+        if state == [0.0; 4] && color == [1.0; 4] {
+            Self {
+                id: MOD_PARTICLE_ID,
+                data: Some(ParticleData::Mod(name)),
+            }
+        } else {
+            Self {
+                id: SEEDED_MOD_PARTICLE_ID,
+                data: Some(ParticleData::SeededMod { name, state, color }),
+            }
+        }
     }
     /// A pinned particle as a client through 1.21.8 knows it: `effect`, `instant_effect`, `dragon_breath` and
     /// `flash` have no options there (1.21.9 added them), so they carry none.
@@ -218,6 +249,7 @@ impl Particle {
         let id = if matches!(
             id,
             MOD_PARTICLE_ID
+                | SEEDED_MOD_PARTICLE_ID
                 | LEGACY_ENTITY_EFFECT_PARTICLE_ID
                 | LEGACY_AMBIENT_ENTITY_EFFECT_PARTICLE_ID
         ) {
@@ -245,6 +277,21 @@ impl Particle {
             return Ok(Particle {
                 id,
                 data: Some(ParticleData::Mod(r.string(32767)?)),
+            });
+        }
+        if id == SEEDED_MOD_PARTICLE_ID {
+            let name = r.string(32767)?;
+            let mut state = [0.0; 4];
+            for v in &mut state {
+                *v = r.f64()?;
+            }
+            let mut color = [0.0; 4];
+            for v in &mut color {
+                *v = r.f32()?;
+            }
+            return Ok(Particle {
+                id,
+                data: Some(ParticleData::SeededMod { name, state, color }),
             });
         }
         // `minecraft:particle_type` registry order as of 26.3.
@@ -385,6 +432,11 @@ impl Particle {
             }
             ParticleData::Item(s) => Template::write(s, w),
             ParticleData::Mod(name) => w.string(name),
+            ParticleData::SeededMod { name, state, color } => {
+                w.string(name);
+                state.iter().for_each(|v| w.f64(*v));
+                color.iter().for_each(|v| w.f32(*v));
+            }
             ParticleData::Vibration { source, ticks } => {
                 match source {
                     PositionSource::Block(pos) => {
@@ -777,6 +829,10 @@ impl crate::retained::OwnedHeap for ParticleData {
             Self::Mod(field_0) => {
                 0usize.saturating_add(crate::retained::OwnedHeap::owned_heap_bytes(field_0))
             }
+            Self::SeededMod { name, state, color } => 0usize
+                .saturating_add(crate::retained::OwnedHeap::owned_heap_bytes(name))
+                .saturating_add(crate::retained::OwnedHeap::owned_heap_bytes(state))
+                .saturating_add(crate::retained::OwnedHeap::owned_heap_bytes(color)),
         }
     }
 }
@@ -1226,6 +1282,15 @@ mod tests {
             (
                 MOD_PARTICLE_ID,
                 Some(ParticleData::Mod("mymod:spark".to_owned())),
+            ),
+            // Seeded: the sentinel, the name, four doubles of state and four floats of colour.
+            (
+                SEEDED_MOD_PARTICLE_ID,
+                Some(ParticleData::SeededMod {
+                    name: "mymod:spark".to_owned(),
+                    state: [1.5, -2.0, 0.25, 64.0],
+                    color: [0.5, 1.0, 0.0, 0.75],
+                }),
             ),
             (
                 58,

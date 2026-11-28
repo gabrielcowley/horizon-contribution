@@ -24,6 +24,29 @@ layer particle sprites and resource-pack and stack-component overrides. It retur
 Setup, Reloading and World, on native and wasm. Resolve again after resource reloads.
 It allocates a sprite list only when called; it adds no per-tick work.
 
+## Spawn numbers for a provider's particles
+
+A mod's own particle type whose particles a `ParticleProvider` moves (registered in
+`register_particle_providers`) can be told how to move each one when it spawns, as a NeoForge
+`ParticleType` with its own options tells its provider. Set `ParticleOptions::state`, four
+finite numbers, and `color`:
+
+```rust
+let options = ParticleOptions {
+    state: [axis, radius_from, radius_to, speed],
+    color: [0.4, 0.8, 1.0, 1.0],
+    ..ParticleOptions::simple(orbit_key)
+};
+```
+
+Each particle starts with `ModParticle::state` set to `state` and `ModParticle::rgba` set to
+`color` (times the start `alpha` its `particles/<path>.json` declares), so its first tick reads
+them. This holds for `ClientHost::add_particle` and for `send_particles` and
+`send_particles_at` from a server, which carry both to every client that draws the type, for
+each of the `count` particles. The defaults, zero and white, start a particle as before. A type
+with no provider ignores `state`, and vanilla types' packets are unchanged. Non-finite numbers
+are refused.
+
 ## Client fireworks
 
 `ClientHost::create_fireworks` draws a firework's explosions from a `FireworksRequest`: the

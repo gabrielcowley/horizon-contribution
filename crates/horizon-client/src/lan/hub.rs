@@ -3355,12 +3355,14 @@ impl Hub {
         state: Option<horizon_world::registry::BlockStateId>,
     ) -> Option<Particle> {
         use crate::particles::ParticleType as T;
-        // A native mod's own type: no registry id, so the sentinel and the name.
+        // A native mod's own type: no registry id, so the sentinel and the name, with the
+        // spawn's state and colour when they seed its provider's particles.
         if let Some(name) = &options.mod_particle {
-            return Some(Particle {
-                id: horizon_protocol::entity_data::MOD_PARTICLE_ID,
-                data: Some(ParticleData::Mod(name.to_string())),
-            });
+            return Some(Particle::of_mod(
+                name.to_string(),
+                options.state,
+                options.color,
+            ));
         }
         let name = format!("minecraft:{}", options.ty.name());
         let id = self.registry_id("minecraft:particle_type", &name)?;

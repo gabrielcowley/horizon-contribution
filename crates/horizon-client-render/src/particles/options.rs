@@ -34,6 +34,10 @@ pub struct ParticleOptions {
     /// `SimpleParticleType` plus the provider `particles/<name>.json` names.
     /// API requests borrow the immutable load table; native file input can own its name.
     pub mod_particle: Option<std::borrow::Cow<'static, str>>,
+    /// The four numbers a mod particle's spawn gave it: they seed `ModParticle::state` of a
+    /// particle its provider moves (and `color` its `rgba`). Zero by default; a type with no
+    /// provider ignores them.
+    pub state: [f64; 4],
     /// Pre-1.20.5 entity-effect providers use spawn velocity as RGB; true is ambient.
     pub legacy_entity_effect: Option<bool>,
     /// A pre-1.21.4 server's trail, which had no duration: TrailParticle.Provider chose
@@ -57,6 +61,7 @@ impl ParticleOptions {
             geyser: None,
             vibration: None,
             mod_particle: None,
+            state: [0.0; 4],
             legacy_entity_effect: None,
             legacy_trail_lifetime: false,
             polytone_seed: None,

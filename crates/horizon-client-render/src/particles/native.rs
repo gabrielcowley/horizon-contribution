@@ -79,10 +79,11 @@ impl Debug for Provided {
     }
 }
 impl Provided {
-    pub(super) fn new(provider: Arc<dyn ParticleProvider>, frame: u32) -> Self {
+    /// `state` is the spawn's (`ParticleOptions::state`).
+    pub(super) fn new(provider: Arc<dyn ParticleProvider>, frame: u32, state: [f64; 4]) -> Self {
         Self {
             provider,
-            state: [0.0; 4],
+            state,
             frame,
         }
     }
@@ -361,6 +362,42 @@ pub(super) mod tests {
         e.tick_particle(&mut p, &level);
         assert!(p.removed);
         assert_eq!(p.position, [4.0, 0.5, 1.0]);
+    }
+    /// Keeps what a particle's first tick saw.
+    #[derive(Default)]
+    struct FirstTick(std::sync::Mutex<Option<ModParticle>>);
+    impl ParticleProvider for FirstTick {
+        fn tick(&self, particle: &mut ModParticle) {
+            self.0.lock().unwrap().get_or_insert_with(|| particle.clone());
+        }
+    }
+    #[test]
+    fn a_providers_particle_starts_with_its_spawns_state_and_colour() {
+        let scene = Scene::new();
+        let level = scene.level();
+        let mut e = engine();
+        let seen = |e: &mut ParticleEngine, options: &ParticleOptions| {
+            let first = Arc::new(FirstTick::default());
+            e.mod_sets.get_mut("example:orbit").unwrap().provider = Some(first.clone());
+            let mut p = e.make(options, [1.0; 3], [0.0; 3], 5).unwrap();
+            e.tick_particle(&mut p, &level);
+            let view = first.0.lock().unwrap().clone().unwrap();
+            (view.state, view.rgba)
+        };
+        let seeded = ParticleOptions {
+            state: [0.0, 1.25, -3.5, 64.0],
+            color: [0.25, 0.5, 1.0, 0.75],
+            ..ParticleOptions::named("example:orbit")
+        };
+        assert_eq!(
+            seen(&mut e, &seeded),
+            ([0.0, 1.25, -3.5, 64.0], [0.25, 0.5, 1.0, 0.75])
+        );
+        // The defaults start it as before: zero state, white.
+        assert_eq!(
+            seen(&mut e, &ParticleOptions::named("example:orbit")),
+            ([0.0; 4], [1.0; 4])
+        );
     }
     #[test]
     fn the_engine_expires_a_providers_particle_at_its_lifetime_without_calling_the_provider() {

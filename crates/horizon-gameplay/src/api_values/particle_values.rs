@@ -12,6 +12,7 @@ pub enum ParticleValueError {
 
 fn finite(options: &ApiOptions) -> bool {
     options.color.into_iter().all(f32::is_finite)
+        && options.state.into_iter().all(f64::is_finite)
         && options.to_color.into_iter().all(f32::is_finite)
         && options.scale.is_finite()
         && options
@@ -74,6 +75,7 @@ impl<C: ParticleItems + ?Sized> TryIntoEngine<C> for ApiOptions {
             source: None,
             ty,
             mod_particle: custom,
+            state: self.state,
             block: self.block.clone(),
             color: self.color,
             scale: self.scale,
@@ -130,6 +132,7 @@ impl TryIntoApi for EngineOptions {
             vibration: self.vibration.clone(),
             legacy_entity_effect: self.legacy_entity_effect,
             legacy_trail_lifetime: self.legacy_trail_lifetime,
+            state: self.state,
         })
     }
 }
