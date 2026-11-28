@@ -248,9 +248,14 @@ impl Game<'_> {
                     self.native_entity_left(id);
                 }
                 Target::Player | Target::Guest(_) | Target::Mob(_) => {}
+                // `Entity.discard` is no kill: the row leaves its list, unhurt
+                // (`/kill` hurts a living row, and a part that discards on a hit
+                // would be asked again).
                 Target::General(id) => {
                     self.eject_removed_general_riders(id);
-                    self.kill_target_in_level(t);
+                    let general = &mut self.resident_entities.general;
+                    general.rows.retain(|row| row.id != id);
+                    general.rider_places.remove(&id);
                 }
                 // The remaining kinds `/kill` already removes with no death.
                 t => self.kill_target_in_level(t),

@@ -272,6 +272,22 @@ fn kill_and_the_void_reach_the_crates_own_hurt() {
     });
 }
 
+/// A crate its part discards on a hit leaves at the level's removal sweep without another
+/// hit: `Entity.discard` is no kill, so the sweep does not hurt it again.
+#[test]
+#[ignore = "daily"]
+fn a_crate_discarded_on_a_hit_leaves_at_the_sweep_unhurt() {
+    with_crates(|game, script| {
+        script.lock().unwrap().pop = true;
+        let id = spawn(game, [3.5, 64.0, 3.5]);
+        assert!(game.kill_general_living(id));
+        game.native_removals_flush();
+        let rows = &game.resident_entities.general.rows;
+        assert!(rows.iter().all(|row| row.id != id), "the row left its list");
+        assert_eq!(script.lock().unwrap().hurts, ["minecraft:generic_kill"]);
+    });
+}
+
 /// The push `Entity.push(Entity)` gives a pair 0.3 apart on x: `sqrt(0.3)`, scaled by
 /// 0.05.
 fn push_at_0_3() -> f64 {
