@@ -59,7 +59,7 @@ impl BlockPart for Recorder {
         });
         if value == 1 {
             let stone = host.block_state_id("minecraft:stone").unwrap();
-            let _ = level.set_block(host, above, stone, BlockUpdateFlags::ALL);
+            let _ = level.set_block(host, above, stone, BlockUpdateFlags::NEIGHBORS | BlockUpdateFlags::CLIENTS);
         }
     }
 }
@@ -138,7 +138,7 @@ fn actions_run_in_order_once_the_write_returns_and_nest_inside_their_own_writes(
             game.world.set(0, 64, 0, state(game, "minecraft:glass")).unwrap();
             let dirt = state(game, "minecraft:dirt");
             assert_eq!(
-                game.level_set_block(level, [1, 64, 0], dirt, BlockUpdateFlags::ALL),
+                game.level_set_block(level, [1, 64, 0], dirt, BlockUpdateFlags::NEIGHBORS | BlockUpdateFlags::CLIENTS),
                 Ok(true)
             );
             assert_eq!(
@@ -173,14 +173,14 @@ fn a_removals_action_sees_the_last_data_and_the_new_state() {
             let pos = [0, 64, 0];
             let keeper = state(game, KEEPER);
             assert_eq!(
-                game.level_set_block(level, pos, keeper, BlockUpdateFlags::ALL),
+                game.level_set_block(level, pos, keeper, BlockUpdateFlags::NEIGHBORS | BlockUpdateFlags::CLIENTS),
                 Ok(true)
             );
             assert!(game.block_entity(level, pos).is_some(), "the keeper has its block entity");
             recorder.0.lock().unwrap().clear();
             let air = state(game, "minecraft:air");
             assert_eq!(
-                game.level_set_block(level, pos, air, BlockUpdateFlags::ALL),
+                game.level_set_block(level, pos, air, BlockUpdateFlags::NEIGHBORS | BlockUpdateFlags::CLIENTS),
                 Ok(true)
             );
             assert_eq!(
