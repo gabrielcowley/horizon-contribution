@@ -5,6 +5,7 @@ pub(crate) mod advancement_progress;
 #[doc(hidden)]
 pub mod biome;
 pub(crate) mod biome_key;
+pub(crate) mod block_update_action;
 pub(crate) mod biome_modifier;
 pub(crate) mod biome_region;
 pub(crate) mod biome_source;

@@ -9,7 +9,8 @@ impl GameLevel<'_> {
     /// it held that the game doesn't: they scatter as `Containers.dropItemStack`
     /// scatters them, after the block entity's own container. The block entity
     /// is still in place, so its attachments read as they were. Answered from
-    /// inside the level's write: don't change the world here.
+    /// inside the level's write: don't change the world here; queue a
+    /// `BlockUpdateAction` in `actions` for that, called back once the write returns.
     #[inline(always)]
     pub(in crate::game) fn native_pre_remove_side_effects(
         &mut self,
@@ -17,7 +18,8 @@ impl GameLevel<'_> {
         state: BlockStateId,
         entity: &ModBlockEntity,
         drops: &mut Vec<ItemStack>,
+        actions: &mut Vec<mod_api::BlockUpdateAction>,
     ) {
-        self.fire_pre_remove_side_effects(pos, state, entity, drops);
+        self.fire_pre_remove_side_effects(pos, state, entity, drops, actions);
     }
 }

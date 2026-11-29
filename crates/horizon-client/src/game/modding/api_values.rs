@@ -1175,8 +1175,16 @@ impl super::GameLevel<'_> {
             return;
         };
         let mut added = Vec::new();
-        self.native_pre_remove_side_effects(pos, state, &api, &mut added);
+        let mut actions = Vec::new();
+        self.native_pre_remove_side_effects(pos, state, &api, &mut added, &mut actions);
         drops.extend(added);
+        self.queue_block_updates(
+            mod_api::BlockUpdateMoment::PreRemove,
+            state,
+            pos,
+            actions,
+            Some(&api),
+        );
     }
 }
 

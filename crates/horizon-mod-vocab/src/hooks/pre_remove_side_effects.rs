@@ -8,7 +8,12 @@ pub trait Hooks {
     /// it held that the game doesn't: they scatter as `Containers.dropItemStack`
     /// scatters them, after the block entity's own container. The block entity
     /// is still in place, so its attachments read as they were. Answered from
-    /// inside the level's write: don't change the world here.
+    /// inside the level's write: don't change the world here. `event.queue(action)`
+    /// queues a [`BlockUpdateAction`] for what vanilla's `setRemoved` and `onRemove`
+    /// write: as soon as the level write returns to the game, before anything else runs
+    /// and before the write's caller moves on, the game calls `block_update_action` on the
+    /// parts of the removed block's `state` with the server write host,
+    /// `BlockUpdateMoment::PreRemove` and the block entity's last data in `event.removed`.
     #[hook(
         side = "server",
         contract = "collect",

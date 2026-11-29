@@ -9,10 +9,13 @@
 /// Generated dispatch entry points, not hand-written hook implementations.
 mod fire;
 pub(in crate::game) use fire::{
-    BlockDropsCall, BlockScreenEffectDrawCall, ConnectsToCall, EntityChangeBlockPreCall,
-    ItemAfterVerticalCollisionCall, UpdateShapeCall,
+    BlockDropsCall, BlockScreenEffectDrawCall, BlockUpdateActionCall, ConnectsToCall,
+    EntityChangeBlockPreCall, ItemAfterVerticalCollisionCall, NeighborChangedCall,
+    UpdateShapeCall,
 };
-use mod_api::{BlockEntityDataSource, BlockEntityRef, ClockAdjustment};
+use mod_api::{
+    BlockEntityDataSource, BlockEntityRef, BlockUpdateAction, BlockUpdateMoment, ClockAdjustment,
+};
 
 use super::native_data_maps::DataMapType;
 use super::{

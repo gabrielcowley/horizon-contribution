@@ -1,0 +1,4 @@
+# Block update actions run against a prepared game with a mod block and its block entity.
+horizon-client game::block_update_actions_tests::actions_run_in_order_once_the_write_returns_and_nest_inside_their_own_writes lib daily resources
+horizon-client game::block_update_actions_tests::a_removals_action_sees_the_last_data_and_the_new_state lib daily resources
+horizon-client game::block_update_actions_tests::an_action_queued_on_a_client_is_dropped lib daily resources

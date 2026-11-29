@@ -480,3 +480,29 @@ impl EntityInsideEvent<'_> {
         self.writes.push(write);
     }
 }
+
+impl NeighborChangedEvent<'_> {
+    /// Queue a block update action: the part's `block_update_action` is called with it, and
+    /// the server write host, as soon as the level write this update belongs to returns.
+    pub fn queue(&mut self, action: BlockUpdateAction) {
+        self.actions.push(action);
+    }
+}
+
+impl OnBlockStateChangeEvent<'_> {
+    /// Queue a block update action: on an authoritative server, the part's
+    /// `block_update_action` is called with it, and the server write host, as soon as the
+    /// level write returns. One queued on a client is dropped.
+    pub fn queue(&mut self, action: BlockUpdateAction) {
+        self.actions.push(action);
+    }
+}
+
+impl PreRemoveSideEffectsEvent<'_> {
+    /// Queue a block update action: `block_update_action` is called on the parts of the
+    /// removed block's state with it, the server write host and this block entity's last data,
+    /// as soon as the level write returns.
+    pub fn queue(&mut self, action: BlockUpdateAction) {
+        self.actions.push(action);
+    }
+}

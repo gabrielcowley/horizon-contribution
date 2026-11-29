@@ -4,17 +4,14 @@ impl GameLevel<'_> {
     /// `IBlockExtension.onBlockStateChange`: a write through `Level.setBlock` held and the
     /// block at `pos` went from `old` to `new`; the parts of `state`'s block hear it, at the
     /// end of the write. Both sides; the level is read-only.
+    /// On an authoritative server, `call.actions` queues block update actions, called back
+    /// with the server write host once the level write returns.
     #[inline(always)]
     pub(in crate::game) fn native_on_block_state_change(
         &self,
-        dimension: LevelDimension,
-        pos: BlockPos,
-        state: BlockStateId,
-        old: BlockStateId,
-        new: BlockStateId,
-        predicted: bool,
+        call: super::fire::OnBlockStateChangeCall<'_>,
     ) {
-        self.fire_on_block_state_change(dimension, pos, state, old, new, predicted);
+        self.fire_on_block_state_change(call);
     }
 
     /// The states whose parts hear a change from `old` to `new`: `old`'s, then `new`'s when
@@ -60,11 +57,28 @@ impl GameLevel<'_> {
             return;
         }
         for state in self.state_change_listeners(old, new) {
+            let mut actions = Vec::new();
             if let Err(error) = horizon_client::crash::contain(|| {
-                self.native_on_block_state_change(self.dimension, pos, state, old, new, predicted);
+                self.native_on_block_state_change(super::fire::OnBlockStateChangeCall {
+                    dimension: self.dimension,
+                    pos,
+                    state,
+                    old,
+                    new,
+                    predicted,
+                    actions: &mut actions,
+                });
             }) {
                 log::warn!("on_block_state_change callback failed: {error}");
+                continue;
             }
+            self.queue_block_updates(
+                mod_api::BlockUpdateMoment::StateChange,
+                state,
+                pos,
+                actions,
+                None,
+            );
         }
     }
 }

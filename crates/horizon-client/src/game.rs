@@ -446,7 +446,9 @@ struct GameLevel<'w> {
     drop_breaker_at: Option<BlockPos>,
     /// Where `Block.dropResources` puts the drops instead of popping them,
     /// while a mod's machine breaks a block (`native_machine_destroy_block`).
-    drop_into: Option<Vec<ItemStack>>,
+    drop_into: Option<Vec<ItemStack>>,    /// The block update actions this write's hooks queued, called back with the game as the
+    /// server write host once the write returns (`block_update_actions`).
+    update_actions: std::cell::RefCell<Vec<block_update_actions::QueuedBlockUpdate>>,
 }
 struct PlayerCollision {
     y: f64,
@@ -3004,12 +3006,19 @@ impl Game<'_> {
             drop_entity: None,
             drop_breaker_at: None,
             drop_into: None,
+            update_actions: std::cell::RefCell::default(),
         };
         let result = f(self.res.behaviours(), &mut level, &mut self.block_ticks);
+        let updates = level.update_actions.take();
         self.flush_spill();
         if self.lan.is_some() {
             self.flush_lan_particles();
             self.flush_native_sounds();
+        }
+        // The write's hooks may only read; what they queued for vanilla's in-write writes
+        // runs now, with the game, before the write's caller moves on.
+        if !updates.is_empty() {
+            self.run_block_updates(updates);
         }
         result
     }

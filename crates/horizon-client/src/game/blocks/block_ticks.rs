@@ -452,12 +452,16 @@ impl Game<'_> {
             }
             loop {
                 // Due ticks run against one level while each leaves nothing for
-                // the game to apply (level events, spilled items or orbs): the
-                // next one would see the same level built again.
+                // the game to apply (level events, spilled items or orbs, block
+                // update actions): the next one would see the same level built again.
                 let more = self.with_level(|b, level, ticks| {
                     loop {
                         let more = b.scheduled_step(level, ticks, fluids);
-                        if !more || !level.events.is_empty() || !level.spill.is_empty() {
+                        if !more
+                            || !level.events.is_empty()
+                            || !level.spill.is_empty()
+                            || !level.update_actions.borrow().is_empty()
+                        {
                             break more;
                         }
                     }

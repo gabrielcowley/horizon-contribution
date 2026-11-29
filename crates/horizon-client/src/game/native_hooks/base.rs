@@ -147,17 +147,15 @@ impl GameLevel<'_> {
     /// The host is the level with its ticks, as vanilla's `neighborChanged` gets the
     /// level: a part may read its inputs (`signal`, `has_neighbor_signal`) and
     /// schedule its tick here, as a diode does (`DiodeBlock.checkTickOnNeighbor`).
+    /// Queue a `BlockUpdateAction` in `call.actions` for what vanilla writes here: the game
+    /// calls it back with the server write host once the level write returns.
     #[inline(always)]
     pub(in crate::game) fn native_neighbor_changed(
         &self,
         ticks: &mut Ticks,
-        dimension: LevelDimension,
-        pos: BlockPos,
-        state: BlockStateId,
-        changed: mod_api::BlockKey,
-        moved: bool,
+        call: super::fire::NeighborChangedCall<'_>,
     ) {
-        self.fire_neighbor_changed(ticks, dimension, pos, state, changed, moved);
+        self.fire_neighbor_changed(ticks, call);
     }
 
     /// On an authoritative server, a fluid flows or fire spreads from `from`

@@ -87,7 +87,25 @@ impl LevelAccess for GameLevel<'_> {
             let Ok(changed) = self.behaviours.table.default_state(changed).try_into_api() else {
                 return;
             };
-            self.native_neighbor_changed(ticks, self.dimension, pos, state, changed.block(), moved);
+            let mut actions = Vec::new();
+            self.native_neighbor_changed(
+                ticks,
+                crate::game::native_hooks::NeighborChangedCall {
+                    dimension: self.dimension,
+                    pos,
+                    state,
+                    changed: changed.block(),
+                    moved,
+                    actions: &mut actions,
+                },
+            );
+            self.queue_block_updates(
+                mod_api::BlockUpdateMoment::NeighborChanged,
+                state,
+                pos,
+                actions,
+                None,
+            );
         }
     }
     fn affect_neighbors_after_removal(
