@@ -64,8 +64,15 @@ impl BlockPart for Recorder {
     }
 }
 
+/// The keeper's block entity part: a part type is attached to a block once, so it is its own.
+#[derive(Clone)]
+struct RecorderEntity;
+
 #[mod_api::horizon_part]
-impl BlockEntityPart for Recorder {
+impl BlockPart for RecorderEntity {}
+
+#[mod_api::horizon_part]
+impl BlockEntityPart for RecorderEntity {
     fn block_entity(&self, _: LevelSide<'_>, _: &mut BlockEntityEvent<'_>) -> Option<Compound> {
         Some(Compound::from([("Count".into(), Tag::Int(7))]))
     }
@@ -86,7 +93,7 @@ impl Hooks for Recorder {
             r.block_part(block_key, self.clone());
         }
         let kind = r.block_entity_type("keeper").blocks(&[KEEPER]).build();
-        r.block_entity_part(&kind, self.clone()).unwrap();
+        r.block_entity_part(&kind, RecorderEntity).unwrap();
     }
 
     fn blocks(&self, _: &RegistrationContext, event: &mut BlocksEvent<'_>) {
