@@ -10,8 +10,7 @@
 mod fire;
 pub(in crate::game) use fire::{
     BlockDropsCall, BlockScreenEffectDrawCall, BlockUpdateActionCall, ConnectsToCall,
-    EntityChangeBlockPreCall, ItemAfterVerticalCollisionCall, NeighborChangedCall,
-    UpdateShapeCall,
+    EntityChangeBlockPreCall, ItemAfterVerticalCollisionCall, NeighborChangedCall, UpdateShapeCall,
 };
 use mod_api::{
     BlockEntityDataSource, BlockEntityRef, BlockUpdateAction, BlockUpdateMoment, ClockAdjustment,

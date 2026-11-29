@@ -446,7 +446,8 @@ struct GameLevel<'w> {
     drop_breaker_at: Option<BlockPos>,
     /// Where `Block.dropResources` puts the drops instead of popping them,
     /// while a mod's machine breaks a block (`native_machine_destroy_block`).
-    drop_into: Option<Vec<ItemStack>>,    /// The block update actions this write's hooks queued, called back with the game as the
+    drop_into: Option<Vec<ItemStack>>,
+    /// The block update actions this write's hooks queued, called back with the game as the
     /// server write host once the write returns (`block_update_actions`).
     update_actions: std::cell::RefCell<Vec<block_update_actions::QueuedBlockUpdate>>,
 }
