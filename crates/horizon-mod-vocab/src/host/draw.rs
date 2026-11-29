@@ -353,8 +353,9 @@ pub trait BlockEntityDrawContext {
     /// `draw.light` raised by each quad's own emission. `options` picks the material
     /// (each quad's `solid`, `cutout` or `cutout_mipped`, or one for all: cutout discards
     /// under alpha 0.1 without mipmaps, cutout-mipped under 0.5 with them), the directional
-    /// shading (independent of light), one sprite drawn as another with moved UVs (scrolling
-    /// on the animation clock with a [`UvScroll`](crate::UvScroll)), a UV
+    /// shading (independent of light), sprites drawn as others with moved UVs, one or
+    /// several in one draw (scrolling on the animation clock with a
+    /// [`UvScroll`](crate::UvScroll)), a UV
     /// shrink, and a `0xRRGGBB` tint on quads with a tint index. What a machine's belts,
     /// shafts and casings draw with. A refusal draws nothing.
     fn terrain_model(

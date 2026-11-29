@@ -3161,6 +3161,95 @@ mod tests {
         assert_ne!(frame(&mut kept, 0.5), frame(&mut kept, 1.0));
     }
 
+    /// A kept `terrain_model` draw with several shifts keeps every one: its faces stay in their
+    /// targets, and each scrolling shift's faces go on moving by their own scroll, frame after
+    /// frame, while the unscrolled shift and the unshifted face stand still.
+    #[test]
+    fn a_kept_draw_keeps_each_of_its_shifts_and_their_scrolls() {
+        use super::super::native_terrain_model::draw_terrain_model;
+        use mod_api::{TerrainModelOptions, TerrainUvShift};
+        let face = |sprite: &str, layer: u32| {
+            let quad = bake_flat_face(
+                [0.0; 3],
+                [16.0; 3],
+                [0.0, 0.0, 16.0, 16.0],
+                Direction::South,
+                Material {
+                    sprite: sprite.into(),
+                    force_translucent: false,
+                },
+                -1,
+            )
+            .unwrap();
+            horizon_client::models::catalog::BakedFace::new(quad, layer, true, false, None)
+        };
+        let layer = |name: &str| match name {
+            "test:planks" => Some(1),
+            "test:log" => Some(2),
+            "test:gear" => Some(3),
+            "test:spruce_planks" => Some(4),
+            "test:spruce_log" => Some(5),
+            "test:stripped" => Some(6),
+            _ => None,
+        };
+        let faces = [
+            face("test:planks", 1),
+            face("test:log", 2),
+            face("test:gear", 3),
+        ];
+        let (slow, fast) = (
+            UvScroll::new([0.25, 0.0], [0.0; 2], [1.0; 2]),
+            UvScroll::new([0.0, 0.5], [0.0, 0.25], [1.0, 0.5]),
+        );
+        let shifts = [
+            TerrainUvShift::new("test:planks", "test:spruce_planks", [1.0; 2], [0.0; 2])
+                .with_scroll(slow),
+            TerrainUvShift::new("test:log", "test:spruce_log", [1.0; 2], [0.0; 2])
+                .with_scroll(fast),
+            TerrainUvShift::new("test:gear", "test:stripped", [1.0; 2], [0.0; 2]),
+        ];
+        let mut draw = draw();
+        assert_eq!(
+            draw_terrain_model(
+                &mut draw,
+                &faces,
+                0xF0F0,
+                layer,
+                TerrainModelOptions::default().with_uv_shifts(&shifts),
+            ),
+            Ok(())
+        );
+        draw.keep();
+        let base: Vec<[f32; 2]> = draw.vertices.iter().map(|v| v.uv).collect();
+        let moving = draw.take_moving(0);
+        let mut kept = KeptGeometry::default();
+        let (pos, revision) = ([0, 0, 0], machine());
+        kept.keep(
+            pos,
+            KEY,
+            revision,
+            DEFAULT_BOUNDS,
+            &draw.vertices,
+            moving,
+            0,
+        );
+        for time in [0.0, 0.5, 1.0, 3.25, 10.0] {
+            let entry = kept.get(pos, KEY, revision, 0).expect("kept");
+            let mut out = Vec::new();
+            place_turning(&entry.vertices, &entry.moving, time, Vec3::ZERO, &mut out);
+            let layers: Vec<u32> = out.iter().step_by(4).map(|v| v.layer >> 16).collect();
+            assert_eq!(layers, [4, 5, 6], "t {time}");
+            for (i, (v, base)) in out.iter().zip(&base).enumerate() {
+                let by = match i / 4 {
+                    0 => slow.offset_at(time),
+                    1 => fast.offset_at(time),
+                    _ => [0.0; 2],
+                };
+                assert_eq!(v.uv, [base[0] + by[0], base[1] + by[1]], "t {time} vertex {i}");
+            }
+        }
+    }
+
     /// A prepared copy baked into the frame ahead of a scrolling run moves the run with it.
     #[test]
     fn a_scrolling_run_after_a_baked_copy_moves_with_the_copy() {

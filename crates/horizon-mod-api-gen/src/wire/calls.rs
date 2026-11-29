@@ -611,6 +611,11 @@ fn reborrow(types: &Types<'_>, ty: &Ty, place: &str) -> Option<String> {
             "std::array::from_fn(|i| {})",
             reborrow(types, t, &format!("({place})[i]"))?
         ),
+        // A slice of borrowing records, rebuilt from their held fields for the call in progress.
+        Ty::List(t, List::Slice) if lifetime_def(types, t) => format!(
+            "&({place}).iter().map(|x|{}).collect::<Vec<_>>()",
+            reborrow(types, t, "*x")?
+        ),
         Ty::List(_, List::Slice) => format!("({place}).as_slice()"),
         Ty::Option(t) => format!("({place}).as_ref().map(|x|{})", reborrow(types, t, "*x")?),
         Ty::Tuple(v) => format!(
@@ -643,6 +648,11 @@ pub(super) fn snapshot(types: &Types<'_>, ty: &Ty, place: &str) -> Option<String
             snapshot(types, t, "*x")?
         ),
         Ty::Array(t, _) => format!("for x in &({place}) {{ {} }}", snapshot(types, t, "*x")?),
+        // Its count, then each record: the bytes of the `Vec` it is held as.
+        Ty::List(t, List::Slice) if lifetime_def(types, t) => format!(
+            "w.put_len(({place}).len()); for x in ({place}).iter() {{ {} }}",
+            snapshot(types, t, "*x")?
+        ),
         Ty::Str(Str::Borrowed) => format!("w.put({place});"),
         _ if !lifetime_def(types, ty) => format!("w.put(&({place}));"),
         _ => return None,

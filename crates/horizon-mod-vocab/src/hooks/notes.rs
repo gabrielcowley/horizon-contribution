@@ -1890,7 +1890,8 @@ still go on each event or registrar.
   kept geometry stands still (an enchanted item's glint, a clock or compass drawn with `native_draw_item`), except
   parts drawn under `spin`, which keep turning, and `terrain_model` faces shifted with a `UvScroll`
   (`TerrainUvShift::with_scroll`), whose UVs keep moving by `fract(rate * animation_time + phase) * span`: a belt's
-  or a flame's texture runs on with no new submit.
+  or a flame's texture runs on with no new submit. A draw's several shifts (`TerrainModelOptions::uv_shifts`) are
+  kept the same way, each scrolling by its own `UvScroll`.
 
 - Any command a player types: `player_command(player, name, command, cancel, replies)` is heard before the command is looked at (NeoForge's `CommandEvent`), without its slash, for vanilla's commands, the mods' own and commands the player may not run, once for each command a player sends, on a server. Also each line of a quiet command batch. A mod sets `canceled` to stop it: nothing runs and nothing is answered but the lines it pushes to `replies`, which reach the player as system chat.
 

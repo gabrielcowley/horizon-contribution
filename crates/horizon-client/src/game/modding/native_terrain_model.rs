@@ -1,6 +1,7 @@
 //! Standalone models under a block entity's pose with the terrain's own materials
 //! (`BlockEntityDrawContext::terrain_model`): explicit solid/cutout/cutout-mipped selection,
-//! directional shading, UV shift (scrolling on the animation clock) and shrink, and tint.
+//! directional shading, UV shifts (one or several, scrolling on the animation clock) and shrink,
+//! and tint.
 use super::{Game, native_block_entity_draw::BlockEntityDraw};
 use horizon_client::{
     models::catalog::BakedFace,
@@ -11,6 +12,7 @@ use horizon_client::{
 };
 use mod_api::{
     ModelError, ModelRef, TerrainMaterial, TerrainModelError, TerrainModelOptions, TerrainShade,
+    TerrainUvShift, UvScroll,
 };
 
 impl Game<'_> {
@@ -49,8 +51,21 @@ impl Game<'_> {
     }
 }
 
-/// The renderer's options for the API's.
-fn engine_options(options: TerrainModelOptions<'_>) -> NativeModelRenderOptions<'_> {
+/// The renderer's shift for the API's.
+fn engine_shift<'a>(shift: &TerrainUvShift<'a>) -> NativeModelUvShift<'a> {
+    NativeModelUvShift {
+        source_sprite: shift.source_sprite,
+        target_sprite: shift.target_sprite,
+        scale: shift.scale,
+        offset: shift.offset,
+    }
+}
+
+/// The renderer's options for the API's, `uv_shifts` being `options.uv_shifts` already converted.
+fn engine_options<'a>(
+    options: TerrainModelOptions<'a>,
+    uv_shifts: &'a [NativeModelUvShift<'a>],
+) -> NativeModelRenderOptions<'a> {
     NativeModelRenderOptions {
         material: match options.material {
             TerrainMaterial::Model => NativeModelMaterial::Model,
@@ -65,48 +80,52 @@ fn engine_options(options: TerrainModelOptions<'_>) -> NativeModelRenderOptions<
             TerrainShade::Entity => NativeModelShade::Entity,
             _ => unreachable!("TerrainShade: unhandled variant"),
         },
-        uv_shift: options.uv_shift.map(|shift| NativeModelUvShift {
-            source_sprite: shift.source_sprite,
-            target_sprite: shift.target_sprite,
-            scale: shift.scale,
-            offset: shift.offset,
-        }),
+        uv_shift: options.uv_shift.as_ref().map(engine_shift),
+        uv_shifts,
         uv_shrink_ratio: options.uv_shrink_ratio,
         tint: options.tint,
     }
 }
 
 /// Appends `faces` under `draw`'s pose at `light`, or appends nothing and returns `Refused` when
-/// the renderer refuses the model or `options`. The faces a scrolling shift moves are recorded
-/// as runs that scroll on the animation clock (`BlockEntityDraw::scroll_run`).
-fn draw_terrain_model(
+/// the renderer refuses the model or `options`. The faces each scrolling shift moves are recorded
+/// as runs that scroll on the animation clock by that shift's scroll (`BlockEntityDraw::scroll_run`).
+pub(super) fn draw_terrain_model(
     draw: &mut BlockEntityDraw,
     faces: &[BakedFace],
     light: u32,
     sprite_layer: impl Fn(&str) -> Option<u32>,
     options: TerrainModelOptions<'_>,
 ) -> Result<(), TerrainModelError> {
-    let scroll = options.uv_shift.and_then(|shift| shift.scroll);
-    if scroll.is_some_and(|scroll| !scroll.is_finite()) {
+    // Each shift's scroll, counted as the renderer counts shifts: `uv_shift`, then `uv_shifts`.
+    let scrolls: Vec<Option<UvScroll>> = options
+        .uv_shift
+        .iter()
+        .chain(options.uv_shifts)
+        .map(|shift| shift.scroll)
+        .collect();
+    if scrolls.iter().flatten().any(|scroll| !scroll.is_finite()) {
         return Err(TerrainModelError::Refused);
     }
+    let uv_shifts: Vec<NativeModelUvShift<'_>> =
+        options.uv_shifts.iter().map(engine_shift).collect();
     let pose = draw.pose();
     let vertices = draw.vertices_mut();
-    // Runs of shifted vertices, as (start, end).
-    let mut runs: Vec<(usize, usize)> = Vec::new();
+    // Runs of vertices a scrolling shift moved, as (start, end, scroll).
+    let mut runs: Vec<(usize, usize, UvScroll)> = Vec::new();
     let drawn = draw_model_marked(
         faces,
         pose,
         light,
-        engine_options(options),
+        engine_options(options, &uv_shifts),
         sprite_layer,
         |vertex, shifted| {
             let at = vertices.len();
             vertices.push(vertex);
-            if scroll.is_some() && shifted {
+            if let Some(scroll) = shifted.and_then(|i| scrolls[i]) {
                 match runs.last_mut() {
-                    Some((_, end)) if *end == at => *end = at + 1,
-                    _ => runs.push((at, at + 1)),
+                    Some((_, end, last)) if *end == at && *last == scroll => *end = at + 1,
+                    _ => runs.push((at, at + 1, scroll)),
                 }
             }
         },
@@ -114,10 +133,8 @@ fn draw_terrain_model(
     if !drawn {
         return Err(TerrainModelError::Refused);
     }
-    if let Some(scroll) = scroll {
-        for (start, end) in runs {
-            draw.scroll_run(start, end, scroll);
-        }
+    for (start, end, scroll) in runs {
+        draw.scroll_run(start, end, scroll);
     }
     Ok(())
 }
@@ -165,6 +182,8 @@ mod tests {
             "test:casing" => Some(7),
             "test:frame" => Some(9),
             "test:belt" => Some(11),
+            "test:gear" => Some(13),
+            "test:planks" => Some(15),
             _ => None,
         }
     }
@@ -361,7 +380,7 @@ mod tests {
             &faces,
             Mat4::IDENTITY,
             0xF0F0,
-            engine_options(options),
+            engine_options(options, &[]),
             sprite,
             |vertex| expected.push(vertex),
         ));
@@ -458,6 +477,87 @@ mod tests {
             assert_eq!(result, Err(TerrainModelError::Refused), "{bad:?}");
             let (vertices, moving) = draw.into_turning();
             assert!(vertices.is_empty() && moving.is_empty(), "{bad:?}");
+        }
+    }
+
+    /// A full south face of `name` at `layer`.
+    fn face_of(name: &str, layer: u32) -> BakedFace {
+        let mut face = face(None, -1);
+        face.quad.material.sprite = name.into();
+        face.layer = layer;
+        face
+    }
+
+    /// Three sprites, two of them shifted in one draw: each shifted face takes its own shift's
+    /// target and UVs, the third is drawn as it was. Shifts don't chain: a face shifted to a
+    /// sprite another shift names keeps its own shift's target.
+    #[test]
+    fn several_shifts_swap_their_own_sprites_and_leave_the_rest() {
+        let faces = [
+            face_of("test:casing", 7),
+            face_of("test:frame", 9),
+            face_of("test:gear", 13),
+        ];
+        let shifts = [
+            TerrainUvShift::new("test:casing", "test:belt", [0.5; 2], [0.5, 0.0]),
+            TerrainUvShift::new("test:frame", "test:planks", [1.0; 2], [0.0, 0.25]),
+        ];
+        let (_, plain) = drawn(&faces, TerrainModelOptions::default());
+        let (result, vertices) =
+            drawn(&faces, TerrainModelOptions::default().with_uv_shifts(&shifts));
+        assert_eq!(result, Ok(()));
+        let layers: Vec<u32> = vertices.iter().step_by(4).map(|v| v.layer >> 16).collect();
+        assert_eq!(layers, [11, 15, 13]);
+        for i in 0..4 {
+            let base = plain[i].uv;
+            assert!(close(vertices[i].uv, [base[0] * 0.5 + 0.5, base[1] * 0.5]));
+            let base = plain[4 + i].uv;
+            assert!(close(vertices[4 + i].uv, [base[0], base[1] + 0.25]));
+            assert_eq!(vertices[8 + i].uv, plain[8 + i].uv);
+        }
+        // `uv_shift` and `uv_shifts` together, the first's target the second's source.
+        let (result, vertices) = drawn(
+            &faces[..2],
+            TerrainModelOptions::default()
+                .with_uv_shift(TerrainUvShift::new(
+                    "test:casing",
+                    "test:frame",
+                    [1.0; 2],
+                    [0.0; 2],
+                ))
+                .with_uv_shifts(&[TerrainUvShift::new(
+                    "test:frame",
+                    "test:belt",
+                    [1.0; 2],
+                    [0.0; 2],
+                )]),
+        );
+        assert_eq!(result, Ok(()));
+        let layers: Vec<u32> = vertices.iter().step_by(4).map(|v| v.layer >> 16).collect();
+        assert_eq!(layers, [9, 11]);
+    }
+
+    /// A source named by two shifts refuses the whole draw, within `uv_shifts` or across it and
+    /// `uv_shift`, even with the same target; as does one bad shift among good ones.
+    #[test]
+    fn a_source_named_twice_or_one_bad_shift_refuses_the_draw() {
+        let faces = [face_of("test:casing", 7), face_of("test:frame", 9)];
+        let casing = TerrainUvShift::new("test:casing", "test:belt", [1.0; 2], [0.0; 2]);
+        let frame = TerrainUvShift::new("test:frame", "test:planks", [1.0; 2], [0.0; 2]);
+        let twice = [casing, frame, casing];
+        let unused = [frame, TerrainUvShift::new("test:gear", "test:belt", [1.0; 2], [0.0; 2])];
+        let both = [frame, casing];
+        for options in [
+            TerrainModelOptions::default().with_uv_shifts(&twice),
+            TerrainModelOptions::default()
+                .with_uv_shift(casing)
+                .with_uv_shifts(&both),
+            TerrainModelOptions::default().with_uv_shifts(&unused),
+        ] {
+            let (result, draw) = drawn_frame(&faces, options);
+            assert_eq!(result, Err(TerrainModelError::Refused), "{options:?}");
+            let (vertices, moving) = draw.into_turning();
+            assert!(vertices.is_empty() && moving.is_empty(), "{options:?}");
         }
     }
 }

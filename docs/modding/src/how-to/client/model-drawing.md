@@ -77,6 +77,11 @@ draw.terrain_model(self.belt, options)?;
   `fract(rate * animation_time + phase) * span` sprite units, a sawtooth that runs from `0` to
   `span` and jumps back. A kept model goes on scrolling without being drawn again, as a `spin`
   part goes on turning; a mob's frame holds it at `phase`. Only faces of the shifted sprite move.
+- `uv_shifts` (`with_uv_shifts(&[...])`) adds more shifts to the same draw, beside `uv_shift`:
+  a model redrawn in another material, several of its sprites swapped at once. Each face takes
+  the one shift whose source names its sprite, with that shift's scale, offset and scroll, and
+  shifts never chain: a face shifted to a sprite another shift names stays as its own shift drew
+  it. Every shift, and every scroll, holds through `keep`.
   `uv_shrink_ratio` (`0.0..=1.0`, default `0.0`) pulls UVs towards each face's centre first,
   for a model baked with an older `FaceBakery`'s atlas shrink. The engine never guesses it.
 - `tint` (`0xRRGGBB`) multiplies only quads with a tint index.
@@ -84,7 +89,8 @@ draw.terrain_model(self.belt, options)?;
   `TerrainModelError::Refused` and nothing is drawn. That covers a translucent quad under
   `Model`, a missing sprite, a pose that flattens the model, a ratio out of range, and a shift
   whose numbers (scroll included) aren't finite, whose sprites are unknown or whose source sprite
-  no face uses.
+  no face uses, and two shifts naming the same source sprite (in `uv_shifts`, or one there and
+  one in `uv_shift`).
 
 A belt whose texture runs at its speed, kept until the speed changes:
 
@@ -94,6 +100,17 @@ let scroll = UvScroll::new([0.0, speed / 504.0], [0.0, 0.0], [1.0, 0.5]);
 let belt = TerrainUvShift::new("mymod:block/belt", "mymod:block/belt_scroll", [1.0, 0.5], [0.0, 0.0])
     .with_scroll(scroll);
 draw.terrain_model(self.belt, TerrainModelOptions::default().with_uv_shift(belt))?;
+draw.keep();
+```
+
+A wheel modelled in oak, drawn in the wood it was made from:
+
+```rust,ignore
+let wood = [
+    TerrainUvShift::new("minecraft:block/oak_planks", "minecraft:block/spruce_planks", [1.0; 2], [0.0; 2]),
+    TerrainUvShift::new("minecraft:block/oak_log", "minecraft:block/spruce_log", [1.0; 2], [0.0; 2]),
+];
+draw.terrain_model(self.wheel, TerrainModelOptions::default().with_uv_shifts(&wood))?;
 draw.keep();
 ```
 

@@ -41,6 +41,9 @@ pub struct NativeModelRenderOptions<'a> {
     pub material: NativeModelMaterial,
     pub shade: NativeModelShade,
     pub uv_shift: Option<NativeModelUvShift<'a>>,
+    /// More shifts in the same draw. Each face takes the one shift (here or `uv_shift`) whose
+    /// source is its sprite; two shifts with one source fail the whole call.
+    pub uv_shifts: &'a [NativeModelUvShift<'a>],
     /// Optional compatibility policy applied toward each face's UV bounds center before shifting.
     /// Zero retains the baked UVs. For an older JSON FaceBakery use its actual atlas shrink ratio;
     /// OBJ loaders that do not shrink UVs must keep zero.
@@ -54,6 +57,7 @@ impl Default for NativeModelRenderOptions<'_> {
             material: NativeModelMaterial::Model,
             shade: NativeModelShade::Model,
             uv_shift: None,
+            uv_shifts: &[],
             uv_shrink_ratio: 0.0,
             tint: 0xff_ffff,
         }
@@ -92,15 +96,16 @@ pub fn draw_model(
     })
 }
 
-/// [`draw_model`], telling `emit` whether each vertex is on a face the `uv_shift` moved, so a
-/// caller can move those UVs again later (a scroll on the animation clock).
+/// [`draw_model`], telling `emit` which shift moved each vertex's face, if one did, so a caller
+/// can move those UVs again later (a scroll on the animation clock). Shifts count from `uv_shift`
+/// (0 when it is set), then `uv_shifts` in order.
 pub fn draw_model_marked(
     faces: &[BakedFace],
     pose: Mat4,
     light: u32,
     options: NativeModelRenderOptions<'_>,
     sprite: impl Fn(&str) -> Option<u32>,
-    mut emit: impl FnMut(Vertex, bool),
+    mut emit: impl FnMut(Vertex, Option<usize>),
 ) -> bool {
     if !pose.is_finite()
         || !options.uv_shrink_ratio.is_finite()
@@ -112,35 +117,44 @@ pub fn draw_model_marked(
     if !normal_pose.is_finite() {
         return false;
     }
-    let shift = match options.uv_shift {
-        Some(shift) => {
-            if shift
-                .scale
-                .iter()
-                .chain(&shift.offset)
-                .any(|v| !v.is_finite())
-            {
-                return false;
-            }
-            let (Some(source), Some(target)) =
-                (sprite(shift.source_sprite), sprite(shift.target_sprite))
-            else {
-                return false;
-            };
-            if source > u16::MAX.into() || target > u16::MAX.into() {
-                return false;
-            }
-            if !faces
-                .iter()
-                .any(|face| same_sprite(&face.quad.material.sprite, shift.source_sprite))
-            {
-                return false;
-            }
-            Some((source, target, shift))
+    // Each shift as (target layer, shift), checked before the first vertex.
+    let mut shifts = Vec::with_capacity(
+        usize::from(options.uv_shift.is_some()) + options.uv_shifts.len(),
+    );
+    for shift in options.uv_shift.iter().chain(options.uv_shifts) {
+        if shift
+            .scale
+            .iter()
+            .chain(&shift.offset)
+            .any(|v| !v.is_finite())
+        {
+            return false;
         }
-        None => None,
-    };
-    let vertices = |face: &BakedFace| -> Option<([Vertex; 4], bool)> {
+        let (Some(source), Some(target)) =
+            (sprite(shift.source_sprite), sprite(shift.target_sprite))
+        else {
+            return false;
+        };
+        if source > u16::MAX.into() || target > u16::MAX.into() {
+            return false;
+        }
+        if !faces
+            .iter()
+            .any(|face| same_sprite(&face.quad.material.sprite, shift.source_sprite))
+        {
+            return false;
+        }
+        if shifts
+            .iter()
+            .any(|(_, other): &(u32, &NativeModelUvShift)| {
+                same_sprite(other.source_sprite, shift.source_sprite)
+            })
+        {
+            return false;
+        }
+        shifts.push((target, shift));
+    }
+    let vertices = |face: &BakedFace| -> Option<([Vertex; 4], Option<usize>)> {
         let quad = &face.quad;
         let overlay = overlay(face, options.material)?;
         let mut layer = sprite(&quad.material.sprite)?;
@@ -161,11 +175,10 @@ pub fn draw_model_marked(
                 *p = std::array::from_fn(|i| p[i] + options.uv_shrink_ratio * (center[i] - p[i]));
             }
         }
-        let shifted = shift
-            .is_some_and(|(_, _, shift)| same_sprite(&quad.material.sprite, shift.source_sprite));
-        if let Some((_, target, shift)) = shift
-            && shifted
-        {
+        let shifted = shifts
+            .iter()
+            .position(|(_, shift)| same_sprite(&quad.material.sprite, shift.source_sprite));
+        if let Some(&(target, shift)) = shifted.map(|i| &shifts[i]) {
             layer = target;
             for p in &mut uv {
                 *p = std::array::from_fn(|i| p[i] * shift.scale[i] + shift.offset[i]);

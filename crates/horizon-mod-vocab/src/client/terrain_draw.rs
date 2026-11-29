@@ -137,6 +137,14 @@ pub struct TerrainModelOptions<'a> {
     pub shade: TerrainShade,
     /// One sprite drawn as another, with its UVs moved.
     pub uv_shift: Option<TerrainUvShift<'a>>,
+    /// More sprites drawn as others in the same draw: a model redrawn in another wood, its
+    /// planks and its log swapped at once. Each face takes the one shift, here or in
+    /// [`uv_shift`](Self::uv_shift), whose source names its own sprite, so shifts never chain:
+    /// a face shifted to a sprite another shift names as its source stays as its own shift
+    /// drew it. Each shift's scale, offset and scroll move only its own faces. A source named
+    /// by two shifts (`minecraft:` or not, across both fields) refuses the draw, and so does
+    /// any shift [`uv_shift`](Self::uv_shift) would refuse.
+    pub uv_shifts: &'a [TerrainUvShift<'a>],
     /// How far each face's UVs pull in towards their centre before the shift, `0.0..=1.0`:
     /// `0.0` keeps the baked UVs. A model baked by an older `FaceBakery` passes the atlas shrink
     /// ratio it was made with; a loader that doesn't shrink keeps `0.0`.
@@ -151,6 +159,7 @@ impl Default for TerrainModelOptions<'_> {
             material: TerrainMaterial::Model,
             shade: TerrainShade::Model,
             uv_shift: None,
+            uv_shifts: &[],
             uv_shrink_ratio: 0.0,
             tint: 0xFF_FFFF,
         }
@@ -173,6 +182,15 @@ impl<'a> TerrainModelOptions<'a> {
     pub fn with_uv_shift(self, shift: TerrainUvShift<'a>) -> Self {
         Self {
             uv_shift: Some(shift),
+            ..self
+        }
+    }
+    /// The same options with every shift of `shifts` applied too, beside
+    /// [`uv_shift`](Self::uv_shift).
+    #[inline]
+    pub fn with_uv_shifts(self, shifts: &'a [TerrainUvShift<'a>]) -> Self {
+        Self {
+            uv_shifts: shifts,
             ..self
         }
     }
@@ -202,8 +220,9 @@ pub enum TerrainModelError {
     /// A quad could not be drawn, so none was: under [`TerrainMaterial::Model`] a translucent
     /// quad or an unknown render type; a sprite missing from the block sprites; a pose or UV
     /// that is not finite, or a pose that flattens the model; a shrink ratio outside
-    /// `0.0..=1.0`; or a shift whose scale, offset or scroll is not finite, whose sprites are
-    /// unknown, or whose source sprite no face of the model uses.
+    /// `0.0..=1.0`; a shift whose scale, offset or scroll is not finite, whose sprites are
+    /// unknown, or whose source sprite no face of the model uses; or two shifts naming the same
+    /// source sprite.
     Refused,
 }
 
