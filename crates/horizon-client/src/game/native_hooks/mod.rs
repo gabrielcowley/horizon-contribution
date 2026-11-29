@@ -9,12 +9,10 @@
 /// Generated dispatch entry points, not hand-written hook implementations.
 mod fire;
 pub(in crate::game) use fire::{
-    BlockDropsCall, BlockScreenEffectDrawCall, BlockUpdateActionCall, ConnectsToCall,
-    EntityChangeBlockPreCall, ItemAfterVerticalCollisionCall, NeighborChangedCall, UpdateShapeCall,
+    BlockDropsCall, BlockScreenEffectDrawCall, ConnectsToCall, EntityChangeBlockPreCall,
+    ItemAfterVerticalCollisionCall, UpdateShapeCall,
 };
-use mod_api::{
-    BlockEntityDataSource, BlockEntityRef, BlockUpdateAction, BlockUpdateMoment, ClockAdjustment,
-};
+use mod_api::{BlockEntityDataSource, BlockEntityRef, ClockAdjustment};
 
 use super::native_data_maps::DataMapType;
 use super::{
@@ -129,5 +127,9 @@ pub(in crate::game) use fishing_medium::NativeFishingMedium;
 pub(in crate::game) use living_change_target::NativeHookHost;
 pub(in crate::game) use living_death::death_listened;
 include!("shared.rs");
+
+// Block update actions (`blocks/block_update_actions.rs`).
+pub(in crate::game) use fire::{BlockUpdateActionCall, NeighborChangedCall};
+use mod_api::{BlockUpdateAction, BlockUpdateMoment};
 
 use mod_api::ModBlockEntity;
