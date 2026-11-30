@@ -37,7 +37,11 @@ fn a_field_write_is_seen_by_the_next_read_and_save_and_sends_nothing_until_asked
             written.insert("id".into(), Tag::String("other:machine".into()));
             written.insert("x".into(), Tag::Int(99));
             assert_eq!(entity.set_saved_fields(game, written), Ok(true));
-            assert_eq!(entity.saved_fields(game), Ok(fields(16)), "id and x are not fields");
+            assert_eq!(
+                entity.saved_fields(game),
+                Ok(fields(16)),
+                "id and x are not fields"
+            );
             assert_ne!(revision(game), before);
             assert_eq!(
                 revision(game).0,
@@ -50,7 +54,10 @@ fn a_field_write_is_seen_by_the_next_read_and_save_and_sends_nothing_until_asked
                 "minecraft:stone",
             );
             assert_eq!(saved.get("Speed"), Some(&Tag::Int(16)));
-            assert_eq!(saved.get("id"), Some(&Tag::String("live_bench:ticker".into())));
+            assert_eq!(
+                saved.get("id"),
+                Some(&Tag::String("live_bench:ticker".into()))
+            );
 
             assert_eq!(game.world.block_log, Some(vec![]), "no sync");
             assert!(game.world.modified.is_empty(), "no setChanged");
@@ -62,7 +69,11 @@ fn a_field_write_is_seen_by_the_next_read_and_save_and_sends_nothing_until_asked
 
             assert_eq!(entity.set_changed(game), Ok(true));
             assert!(game.world.modified.contains(&(0, 0)));
-            assert_eq!(game.world.block_log, Some(vec![]), "setChanged sends nothing");
+            assert_eq!(
+                game.world.block_log,
+                Some(vec![]),
+                "setChanged sends nothing"
+            );
             (game as &mut dyn ServerHost).block_entity_sync([POS.0, POS.1, POS.2]);
             assert_eq!(game.world.block_log, Some(vec![POS]));
         });
@@ -125,7 +136,10 @@ fn a_vanilla_block_entity_or_a_stale_handle_is_refused() {
                 vanilla.set_saved_fields(game, fields(1)),
                 Err(BlockEntityDataError::Unavailable)
             );
-            assert_eq!(vanilla.saved_fields(game), Err(BlockEntityDataError::Unavailable));
+            assert_eq!(
+                vanilla.saved_fields(game),
+                Err(BlockEntityDataError::Unavailable)
+            );
             assert_eq!(vanilla.data(game), before);
 
             game.world.block_entities.remove(&POS);
