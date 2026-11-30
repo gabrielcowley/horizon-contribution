@@ -11,7 +11,9 @@ pub use super::Side;
 ///
 /// `take` lists the path prefixes of the jar the mod layers, each `assets/<namespace>` or
 /// `data/<namespace>`, optionally deeper; without it the whole jar is layered. A jar whose
-/// `take` names no `data/` prefix is client-only ([`JarRef::side`]).
+/// `take` names no `data/` prefix is client-only ([`JarRef::side`]). `game` names the game
+/// version the jar was made for, one of [`horizon_data_upgrade::layer::GAMES`]; the layer's data
+/// is then upgraded to this version's as it is composed ([`JarRef::game`]).
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(try_from = "Fields")]
 pub struct JarRef {
@@ -20,6 +22,8 @@ pub struct JarRef {
     sha512: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     take: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    game: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -30,15 +34,20 @@ struct Fields {
     sha512: String,
     #[serde(default)]
     take: Option<Vec<String>>,
+    #[serde(default)]
+    game: Option<String>,
 }
 
 impl TryFrom<Fields> for JarRef {
     type Error = String;
 
     fn try_from(fields: Fields) -> Result<Self, Self::Error> {
-        let jar = Self::new(fields.id, fields.version, fields.sha512)?;
-        match fields.take {
-            Some(take) => jar.with_take(take),
+        let mut jar = Self::new(fields.id, fields.version, fields.sha512)?;
+        if let Some(take) = fields.take {
+            jar = jar.with_take(take)?;
+        }
+        match fields.game {
+            Some(game) => jar.with_game(game),
             None => Ok(jar),
         }
     }
@@ -85,9 +94,9 @@ impl TryFrom<RequirementFields> for JarRequirement {
         if !matches!(fields.side, Side::Client | Side::Both) {
             return Err(format!("invalid jar side: {:?}", fields.side));
         }
-        if fields.jar.take.is_some() {
+        if fields.jar.take.is_some() || fields.jar.game.is_some() {
             return Err(format!(
-                "jar {}: a requirement names no take",
+                "jar {}: a requirement names no take or game",
                 fields.jar.id
             ));
         }
@@ -311,7 +320,28 @@ impl JarRef {
             version,
             sha512,
             take: None,
+            game: None,
         })
+    }
+
+    /// This jar made for `game`, one of [`horizon_data_upgrade::layer::GAMES`]: its layer's data
+    /// is upgraded from that version's shape as it is composed.
+    pub fn with_game(mut self, game: String) -> Result<Self, String> {
+        if !horizon_data_upgrade::layer::GAMES.contains(&game.as_str()) {
+            return Err(format!(
+                "jar {}: game {game:?} is not one Horizon upgrades from (it knows {})",
+                self.id,
+                horizon_data_upgrade::layer::GAMES.join(", ")
+            ));
+        }
+        self.game = Some(game);
+        Ok(self)
+    }
+
+    /// The game version the jar was made for, when the manifest names one: its taken data files
+    /// are upgraded from that version's shape ([`horizon_data_upgrade::layer::upgrade`]).
+    pub fn game(&self) -> Option<&str> {
+        self.game.as_deref()
     }
 
     /// This jar layering only the files under `take`'s prefixes, validated as a manifest's
@@ -391,10 +421,11 @@ impl JarRef {
         side != Side::Server || self.side() == Side::Both
     }
 
-    /// The exact file's identity, without the `take` of the mod listing it.
+    /// The exact file's identity, without the `take` and `game` of the mod listing it.
     pub fn identity(&self) -> Self {
         Self {
             take: None,
+            game: None,
             ..self.clone()
         }
     }
@@ -563,6 +594,26 @@ mod tests {
         let whole = JarRef::new("original".into(), "1".into(), "a".repeat(128)).unwrap();
         assert!(whole.takes("META-INF/MANIFEST.MF"));
         assert!(!toml::to_string(&whole).unwrap().contains("take"));
+    }
+
+    #[test]
+    fn game_names_a_version_the_layer_upgrades_from_and_stays_out_of_the_identity() {
+        let jar = toml::from_str::<JarRef>(&format!(
+            "id = 'original'\nversion = '1'\nsha512 = '{}'\ngame = '1.21.1'",
+            "a".repeat(128)
+        ))
+        .unwrap();
+        assert_eq!(jar.game(), Some("1.21.1"));
+        assert_eq!(
+            toml::from_str::<JarRef>(&toml::to_string(&jar).unwrap()).unwrap(),
+            jar
+        );
+        assert_eq!(jar.identity().game(), None);
+        let unknown = toml::from_str::<JarRef>(&format!(
+            "id = 'original'\nversion = '1'\nsha512 = '{}'\ngame = '1.20.1'",
+            "a".repeat(128)
+        ));
+        assert!(unknown.unwrap_err().to_string().contains("1.20.1"));
     }
 
     #[test]

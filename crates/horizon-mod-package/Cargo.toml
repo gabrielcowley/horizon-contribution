@@ -12,6 +12,8 @@ horizon-mod-api-macros = { path = "../horizon-mod-api-macros" }
 horizon-core = { path = "../horizon-core" }
 # The uses table's file name and limit (`USES`, `MAX_USES`).
 horizon-mod-surface = { path = "../horizon-mod-surface" }
+# `[[jar]] game`: the versions the jar layer upgrades from.
+horizon-data-upgrade = { path = "../horizon-data-upgrade" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 semver = { version = "1", features = ["serde"] }

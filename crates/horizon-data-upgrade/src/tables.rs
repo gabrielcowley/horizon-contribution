@@ -8,8 +8,9 @@ use serde_json::{Value, json};
 
 /// A 1.21.1 ingredient (`{"item": id}`, `{"tag": t}` or a list of those) as
 /// 26.3's (`"id"`, `"#t"`, `["id", ...]`); one already in 26.3's form as it
-/// is. `None` for what has no 26.3 form (custom ingredient types, tags inside
-/// lists).
+/// is. A list of one is that one, so a list holding only a tag is the tag.
+/// `None` for what has no 26.3 form (custom ingredient types, a tag in a
+/// list with anything else: [`upgrade_recipe_with`] can name a tag for it).
 pub fn ingredient(v: &Value) -> Option<Value> {
     match v {
         Value::String(_) => Some(v.clone()),
@@ -22,6 +23,7 @@ pub fn ingredient(v: &Value) -> Option<Value> {
                 None
             }
         }
+        Value::Array(list) if list.len() == 1 => ingredient(&list[0]),
         Value::Array(list) => {
             let ids: Option<Vec<Value>> = list
                 .iter()
@@ -44,35 +46,56 @@ pub fn ingredient(v: &Value) -> Option<Value> {
 }
 
 /// A vanilla recipe upgraded in place; `false` (unchanged) when it is not
-/// a vanilla type or one of its ingredients has no 26.3 form.
+/// a vanilla type or one of its ingredients has no 26.3 form. NeoForge's load
+/// conditions (`neoforge:conditions`) are kept as written: Horizon reads them.
 pub fn upgrade_recipe(recipe: &mut Value) -> bool {
+    upgrade_recipe_with(recipe, &mut |_| None)
+}
+
+/// [`upgrade_recipe`], with `tag` naming an item tag for an ingredient that
+/// has no 26.3 form as written: a 1.21.1 list mixing tags and items (or of
+/// several tags), which 26.3 can only say as one tag. `tag` gets the list's
+/// entries in 26.3's form (`"id"`, `"#t"`) and returns the tag's id, without
+/// `#`, having written the tag; `None` leaves the recipe unchanged.
+pub fn upgrade_recipe_with(
+    recipe: &mut Value,
+    tag: &mut dyn FnMut(Vec<Value>) -> Option<String>,
+) -> bool {
     let kind = recipe["type"].as_str().unwrap_or("");
-    if !kind.starts_with("minecraft:") || recipe.get("neoforge:conditions").is_some() {
+    if !kind.starts_with("minecraft:") {
         return false;
     }
     let mut out = recipe.clone();
+    let mut upgrade = |v: &mut Value| -> bool {
+        let new = ingredient(v).or_else(|| {
+            let entries = v
+                .as_array()?
+                .iter()
+                .map(|x| ingredient(x).filter(|x| x.is_string()))
+                .collect::<Option<Vec<_>>>()?;
+            tag(entries).map(|t| json!(format!("#{t}")))
+        });
+        new.map(|new| *v = new).is_some()
+    };
     if let Some(key) = out.get_mut("key").and_then(Value::as_object_mut) {
         for v in key.values_mut() {
-            let Some(new) = ingredient(v) else {
+            if !upgrade(v) {
                 return false;
-            };
-            *v = new;
+            }
         }
     }
     if let Some(list) = out.get_mut("ingredients").and_then(Value::as_array_mut) {
         for v in list.iter_mut() {
-            let Some(new) = ingredient(v) else {
+            if !upgrade(v) {
                 return false;
-            };
-            *v = new;
+            }
         }
     }
     for field in ["ingredient", "base", "addition", "template"] {
-        if let Some(v) = out.get_mut(field) {
-            let Some(new) = ingredient(v) else {
-                return false;
-            };
-            *v = new;
+        if let Some(v) = out.get_mut(field)
+            && !upgrade(v)
+        {
+            return false;
         }
     }
     *recipe = out;
@@ -619,5 +642,156 @@ fn named_tool_condition(predicate: &Value) -> Option<&'static str> {
             shears.then_some("minecraft:tool/can_shear")
         }
         _ => None,
+    }
+}
+
+/// Item components in 1.21.1's shape, under every `components` object of a
+/// data file (an item stack's, an advancement icon's, a loot function's), in
+/// 26.3's, in place; whether any changed:
+///
+/// - `minecraft:custom_model_data` as a number is 1.21.4's object, the number
+///   its one float;
+/// - `minecraft:food`'s `using_converts_to` is 1.21.2's
+///   `minecraft:use_remainder`, and its `eat_seconds` and `effects` are
+///   `minecraft:consumable`'s `consume_seconds` and `on_consume_effects`.
+pub fn upgrade_components(v: &mut Value) -> bool {
+    match v {
+        Value::Array(a) => a.iter_mut().fold(false, |c, x| upgrade_components(x) | c),
+        Value::Object(o) => {
+            let mut changed = false;
+            if let Some(Value::Object(components)) = o.get_mut("components") {
+                changed |= item_components(components);
+            }
+            o.values_mut()
+                .fold(changed, |c, x| upgrade_components(x) | c)
+        }
+        _ => false,
+    }
+}
+
+fn item_components(c: &mut serde_json::Map<String, Value>) -> bool {
+    let mut changed = false;
+    if let Some(n) = c.get("minecraft:custom_model_data").and_then(Value::as_f64) {
+        c.insert("minecraft:custom_model_data".into(), json!({"floats": [n]}));
+        changed = true;
+    }
+    let Some(Value::Object(food)) = c.get_mut("minecraft:food") else {
+        return changed;
+    };
+    let remainder = food.remove("using_converts_to");
+    let seconds = food.remove("eat_seconds");
+    let effects = food.remove("effects");
+    if let Some(remainder) = remainder {
+        c.entry("minecraft:use_remainder").or_insert(remainder);
+        changed = true;
+    }
+    if seconds.is_some() || effects.is_some() {
+        let consumable = c.entry("minecraft:consumable").or_insert_with(|| json!({}));
+        if let Some(consumable) = consumable.as_object_mut() {
+            if let Some(seconds) = seconds {
+                consumable.entry("consume_seconds").or_insert(seconds);
+            }
+            // 1.21.1: [{effect, probability}]; 1.21.2: one apply_effects per entry.
+            let applied: Vec<Value> = effects
+                .as_ref()
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(|e| {
+                    json!({"type": "minecraft:apply_effects", "effects": [e["effect"].clone()],
+                        "probability": e.get("probability").cloned().unwrap_or(json!(1.0))})
+                })
+                .collect();
+            if !applied.is_empty() {
+                consumable
+                    .entry("on_consume_effects")
+                    .or_insert(Value::Array(applied));
+            }
+        }
+        changed = true;
+    }
+    changed
+}
+
+/// Vanilla tags 1.21.1 had that 26.3 names otherwise, as a data file names
+/// them (`#minecraft:<path>`): the old name and 26.3's.
+const RENAMED_TAGS: [(&str, &str); 2] = [
+    // Removed in 1.21.4: the tall flowers are in #minecraft:flowers.
+    ("#minecraft:tall_flowers", "#minecraft:flowers"),
+    // 1.21.1's spelling.
+    (
+        "#minecraft:convertable_to_mud",
+        "#minecraft:convertible_to_mud",
+    ),
+];
+
+/// Every string of a data file naming a renamed vanilla tag ([`RENAMED_TAGS`])
+/// set to 26.3's name, in place; whether any was. Data formats of mods
+/// (a mod's own `tag` fields) are covered alike, since the string is the tag.
+pub fn renamed_tags(v: &mut Value) -> bool {
+    match v {
+        Value::String(s) => match RENAMED_TAGS.iter().find(|(old, _)| s == old) {
+            Some((_, new)) => {
+                *s = (*new).to_owned();
+                true
+            }
+            None => false,
+        },
+        Value::Array(a) => a.iter_mut().fold(false, |c, x| renamed_tags(x) | c),
+        Value::Object(o) => o.values_mut().fold(false, |c, x| renamed_tags(x) | c),
+        _ => false,
+    }
+}
+
+/// A 1.21.1 painting variant (`id`, its file's id) in 26.3's shape, in place;
+/// whether it changed. 1.21.1 showed a painting's title and author from the
+/// language keys `painting.<namespace>.<path>.title` and `.author`, yellow
+/// and grey; 26.3 reads them from the file, so the file gains them.
+pub fn upgrade_painting_variant(v: &mut Value, id: &str) -> bool {
+    let Some(o) = v.as_object_mut() else {
+        return false;
+    };
+    let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", id));
+    let mut changed = false;
+    for (field, color) in [("title", "yellow"), ("author", "gray")] {
+        if !o.contains_key(field) {
+            let key = format!("painting.{namespace}.{path}.{field}");
+            o.insert(field.into(), json!({"translate": key, "color": color}));
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// A 1.21.1 `minecraft:smithing_trim` recipe in 26.3's shape, in place;
+/// whether it changed. 1.21.1 tied the template to its pattern through the
+/// pattern's `template_item`; 26.3's recipe names its `pattern`. `pattern_of`
+/// gives the pattern whose `template_item` is an item id; vanilla's templates
+/// are `minecraft:<pattern>_armor_trim_smithing_template`.
+pub fn upgrade_smithing_trim(
+    recipe: &mut Value,
+    pattern_of: &dyn Fn(&str) -> Option<String>,
+) -> bool {
+    if recipe["type"] != "minecraft:smithing_trim" || recipe.get("pattern").is_some() {
+        return false;
+    }
+    let template = match &recipe["template"] {
+        Value::String(id) if !id.starts_with('#') => id.clone(),
+        Value::Object(o) => match o.get("item") {
+            Some(Value::String(id)) => id.clone(),
+            _ => return false,
+        },
+        _ => return false,
+    };
+    let vanilla = template
+        .strip_prefix("minecraft:")
+        .and_then(|t| t.strip_suffix("_armor_trim_smithing_template"))
+        .map(|p| format!("minecraft:{p}"));
+    match pattern_of(&template).or(vanilla) {
+        Some(pattern) => {
+            recipe["pattern"] = json!(pattern);
+            true
+        }
+        None => false,
     }
 }

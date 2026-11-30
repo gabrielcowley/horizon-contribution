@@ -2379,6 +2379,7 @@ dependencies = [
  "cap-std",
  "getrandom 0.4.3",
  "horizon-core",
+ "horizon-data-upgrade",
  "horizon-mod-api",
  "horizon-mod-api-macros",
  "horizon-mod-surface",
