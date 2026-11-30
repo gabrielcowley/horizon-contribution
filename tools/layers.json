@@ -39,6 +39,7 @@
     "horizon-protocol": "engine",
     "horizon-server-files": "engine",
     "horizon-java-properties": "engine",
+    "horizon-data-upgrade": "engine",
     "horizon-system": "engine",
     "horizon-threads": "engine",
     "horizon-guest-stack": "engine",
@@ -122,7 +123,8 @@
       "horizon-engine-slots",
       "horizon-threads",
       "horizon-guest-stack",
-      "horizon-java-properties"
+      "horizon-java-properties",
+      "horizon-data-upgrade"
     ],
     "pending": {
       "_doc": "Engine crates that still take a non-portable crate, until the types they need move down. Entries only go away.",

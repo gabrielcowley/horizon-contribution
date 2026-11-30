@@ -1,0 +1,14 @@
+[package]
+name = "horizon-data-upgrade"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Upgrades 1.21.1 data files (recipes, loot tables, advancements, predicates, tags, renamed ids) to 26.3's shape: modpack porting's carry step, and a mod's jar layer"
+
+[dependencies]
+# Exact float parsing: the upgrade writes back the numbers it read, and Java reads them exactly.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[lints]
+workspace = true

@@ -7,6 +7,8 @@ rust-version.workspace = true
 description = "Port a Java modpack to Horizon: import, inventory, classification and data carry-over (docs/modpacks.md)"
 
 [dependencies]
+# The per-file table upgrades of the carry step, shared with the game's jar layer.
+horizon-data-upgrade = { path = "../horizon-data-upgrade" }
 # Content path rules only (no runtime): what the game's content loader accepts.
 horizon-mod-package = { path = "../horizon-mod-package", default-features = false }
 serde = { version = "1", features = ["derive"] }
