@@ -63,6 +63,8 @@ horizon-narrator = { path = "../horizon-narrator" }
 # Keep `horizon-mod-package` features aligned with `horizon-client` so alternating client and
 # client-lib builds/tests unify the same dependency set and reuse compiled artifacts.
 horizon-mod-package = { path = "../horizon-mod-package", default-features = false, features = ["index", "junction", "runtime-process"] }
+# A `[[jar]]` layer naming its `game`: its data upgraded as it is composed.
+horizon-data-upgrade = { path = "../horizon-data-upgrade" }
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "parking_lot", "vulkan", "metal", "wgsl", "naga-ir"] }
 winit = "0.30.13"
 pollster = "0.4"

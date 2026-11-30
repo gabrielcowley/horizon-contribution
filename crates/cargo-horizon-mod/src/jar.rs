@@ -9,7 +9,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const USAGE: &str = "usage: cargo horizon-mod use-jar <path> [--take <prefix>]...";
+const USAGE: &str =
+    "usage: cargo horizon-mod use-jar <path> [--take <prefix>]... | use-jar --check";
 
 /// The game's jar store: `$HORIZON_HOME/jars`, else `<platform data dir>/horizon/jars`
 /// (matching `horizon_client_render::logging::game_home().join("jars")`).
@@ -117,6 +118,11 @@ pub fn stage_for_run(mod_dir: &Path, extra: &[String], default_store: &Path) -> 
 }
 
 pub fn run(args: &[String]) -> Result<(), String> {
+    if args == ["--check"] {
+        let report = check_in(Path::new("."), &default_jar_store())?;
+        print!("{report}");
+        return Ok(());
+    }
     let Some((path, rest)) = args.split_first() else {
         return Err(USAGE.into());
     };
@@ -223,6 +229,62 @@ fn use_jar_in(mod_dir: &Path, path: &Path, take: Vec<String>, store: &Path) -> R
 }
 
 /// Every file name in the jar at `path`.
+/// `use-jar --check`: every `[[jar]]` of the mod in `mod_dir` read from `store`, and for each one
+/// naming its `game`, the taken files its upgraded layer leaves out on this version, with why.
+/// A jar missing from the store is an error naming its file.
+fn check_in(mod_dir: &Path, store: &Path) -> Result<String, String> {
+    use std::fmt::Write as _;
+    let manifest_path = mod_dir.join(MANIFEST);
+    let text = fs::read_to_string(&manifest_path)
+        .map_err(|e| format!("{}: {e}", manifest_path.display()))?;
+    let manifest = Manifest::parse(&text)?;
+    let mut report = String::new();
+    for jar in &manifest.jar {
+        let path = jar.cache_path(store);
+        let error = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
+        let file = fs::File::open(&path).map_err(|e| {
+            format!(
+                "{}: {e}; stage it with `cargo horizon-mod use-jar <path>`",
+                path.display()
+            )
+        })?;
+        let Some(game) = jar.game() else {
+            let _ = writeln!(
+                report,
+                "{} {}: layered as it is (no game named)",
+                jar.id(),
+                jar.version()
+            );
+            continue;
+        };
+        let mut archive = zip::ZipArchive::new(file).map_err(|e| error(&e))?;
+        let mut files = std::collections::BTreeMap::new();
+        for i in 0..archive.len() {
+            let mut entry = archive.by_index(i).map_err(|e| error(&e))?;
+            let name = entry.name().map_err(|e| error(&e))?.into_owned();
+            if horizon_data_upgrade::layer::reads(&name) && jar.takes(&name) {
+                let mut bytes = Vec::new();
+                io::Read::read_to_end(&mut entry, &mut bytes).map_err(|e| error(&e))?;
+                files.insert(name, bytes);
+            }
+        }
+        let layer = horizon_data_upgrade::layer::upgrade(game, &files);
+        let _ = writeln!(
+            report,
+            "{} {}: {} data files upgraded from {game}, {} changed or added, {} left out",
+            jar.id(),
+            jar.version(),
+            files.len(),
+            layer.files.len(),
+            layer.left_out.len()
+        );
+        for (name, why) in &layer.left_out {
+            let _ = writeln!(report, "  left out {name}: {why}");
+        }
+    }
+    Ok(report)
+}
+
 fn jar_names(path: &Path) -> Result<Vec<String>, String> {
     let error = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
     let file = fs::File::open(path).map_err(|e| error(&e))?;
@@ -252,6 +314,55 @@ mod tests {
         )
         .unwrap();
         zip.finish().unwrap();
+    }
+
+    #[test]
+    fn check_lists_what_an_upgraded_jar_layer_leaves_out() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = tmp.path().join("jars");
+        fs::create_dir_all(&store).unwrap();
+        let sha512 = "3".repeat(128);
+        let mut zip =
+            zip::ZipWriter::new(fs::File::create(store.join(format!("{sha512}.jar"))).unwrap());
+        let options = zip::write::SimpleFileOptions::default();
+        for (name, text) in [
+            (
+                "data/old/recipe/odd.json",
+                r#"{"type":"minecraft:smelting","ingredient":{"type":"old:custom"}}"#,
+            ),
+            (
+                "data/old/recipe/fine.json",
+                r#"{"type":"minecraft:smelting","ingredient":{"item":"old:x"}}"#,
+            ),
+            ("data/old/loot_table/broken.json", "{"),
+        ] {
+            zip.start_file(name, options).unwrap();
+            zip.write_all(text.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap();
+        fs::write(
+            tmp.path().join(MANIFEST),
+            format!(
+                "id = 'demo'\nname = 'Demo'\nversion = '0.1.0'\napi = '0.2'\ncapabilities = ['registries']\n\
+                 [[jar]]\nid = 'old'\nversion = '1'\nsha512 = '{sha512}'\ngame = '1.21.1'\n"
+            ),
+        )
+        .unwrap();
+        let report = check_in(tmp.path(), &store).unwrap();
+        assert!(
+            report.contains("3 data files upgraded from 1.21.1, 1 changed or added, 2 left out"),
+            "{report}"
+        );
+        assert!(
+            report.contains("left out data/old/recipe/odd.json: an ingredient has no 26.3 form"),
+            "{report}"
+        );
+        assert!(
+            report.contains("left out data/old/loot_table/broken.json: not JSON"),
+            "{report}"
+        );
+        let missing = check_in(tmp.path(), &tmp.path().join("elsewhere")).unwrap_err();
+        assert!(missing.contains(&format!("{sha512}.jar")), "{missing}");
     }
 
     #[test]

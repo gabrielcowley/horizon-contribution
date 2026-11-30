@@ -3181,6 +3181,7 @@ fn link_file(
 
 mod root_lifetime;
 use root_lifetime::prune_roots;
+mod jar_upgrade;
 
 pub use root_lifetime::{RootHold, retain_root};
 mod load_conditions;
@@ -3388,10 +3389,19 @@ struct ModLayer<'a> {
 }
 
 impl<'a> ModLayer<'a> {
-    fn new(id: String, source: crate::packs::Source, jar: Option<&'a JarRef>) -> Result<Self> {
+    fn new(
+        id: String,
+        source: crate::packs::Source,
+        jar: Option<&'a JarRef>,
+        jar_store: &Path,
+    ) -> Result<Self> {
         let mut source = source.open()?;
         if let Some(jar) = jar.filter(|jar| jar.take().is_some()) {
             source = taken(&id, source, jar);
+        }
+        // A jar made for an older game: its taken data in this version's shape.
+        if let Some(jar) = jar.filter(|jar| jar.game().is_some()) {
+            source = jar_upgrade::upgraded(&id, source, jar, jar_store)?;
         }
         let data = crate::datapack::DataPack::from_source(id.clone(), source.clone());
         Ok(Self {
@@ -3450,6 +3460,7 @@ fn load_layers<'a>(jar_store: &Path, mods: &'a [ContentMod]) -> Result<Vec<ModLa
                 format!("{}/{}", m.id, jar.id()),
                 crate::packs::Source::Zip(jar.cache_path(jar_store)),
                 Some(jar),
+                jar_store,
             )?);
         }
         if !m.content.files.is_empty() {
@@ -3467,6 +3478,7 @@ fn load_layers<'a>(jar_store: &Path, mods: &'a [ContentMod]) -> Result<Vec<ModLa
                     )
                 },
                 None,
+                jar_store,
             )?);
         }
         loaded.push(ModLayers { source: m, layers });

@@ -4624,3 +4624,77 @@ fn resource_root_fixture(
 
 #[path = "mod_content_load_conditions_tests.rs"]
 mod registered_conditions_tests;
+
+/// A jar naming the game it was made for (`game = "1.21.1"`) layers its taken data upgraded to
+/// this version's: a recipe gets 26.3's ingredients, a removed vanilla tag's addition moves to
+/// the tag that replaced it. The upgrade is cached by the jar's hash, the upgrader's version and
+/// the `take`, and a second load reads the cache.
+#[test]
+fn a_jar_made_for_an_older_game_layers_its_data_upgraded_and_cached() {
+    use std::io::Write as _;
+    let scratch =
+        std::env::temp_dir().join(format!("horizon-mod-jar-upgrade-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&scratch);
+    let sha512 = "2".repeat(128);
+    let file = scratch.join(format!("jars/{sha512}.jar"));
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let mut zip = zip::ZipWriter::new(fs::File::create(&file).unwrap());
+    for (entry, text) in [
+        (
+            "data/old/recipe/plate.json",
+            r##"{"type":"minecraft:smelting","ingredient":[{"tag":"old:plates"}],"result":{"id":"old:n"}}"##,
+        ),
+        (
+            "data/minecraft/tags/item/tall_flowers.json",
+            r##"{"values":["#old:tall"]}"##,
+        ),
+        (
+            "data/other/recipe/x.json",
+            r#"{"type":"minecraft:smelting","ingredient":{"item":"a:b"}}"#,
+        ),
+    ] {
+        zip.start_file(entry, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(text.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap();
+    let jar = JarRef::new("old".into(), "1.0".into(), sha512)
+        .unwrap()
+        .with_take(vec!["data/old".into(), "data/minecraft".into()])
+        .unwrap()
+        .with_game("1.21.1".into())
+        .unwrap();
+    let mut ported = folder_mod(
+        &scratch.join("ported"),
+        &[("horizon-mod.toml", &manifest("ported", ""))],
+    );
+    ported.jars = vec![jar.clone()];
+    let mods = [ported];
+    let jars = scratch.join("jars");
+    let read = |name: &str| -> Option<serde_json::Value> {
+        let loaded = load_layers(&jars, &mods).unwrap();
+        let bytes = loaded[0].layers[0].data.source().read(name).ok()?;
+        Some(serde_json::from_slice(&bytes).unwrap())
+    };
+    assert_eq!(
+        read("data/old/recipe/plate.json").unwrap()["ingredient"],
+        "#old:plates"
+    );
+    assert_eq!(
+        read("data/minecraft/tags/item/flowers.json").unwrap()["values"],
+        serde_json::json!(["#old:tall"])
+    );
+    assert_eq!(read("data/minecraft/tags/item/tall_flowers.json"), None);
+    assert_eq!(read("data/other/recipe/x.json"), None, "outside the take");
+    // Cached beside the jar store, and read from there.
+    let cached = jar_upgrade::cache_folder(&jars, &jar).join("files/data/old/recipe/plate.json");
+    assert!(cached.starts_with(scratch.join("jar-upgrades")));
+    fs::write(&cached, r#"{"from":"cache"}"#).unwrap();
+    assert_eq!(read("data/old/recipe/plate.json").unwrap()["from"], "cache");
+    // Another take is another layer.
+    assert_ne!(
+        jar_upgrade::cache_folder(&jars, &jar),
+        jar_upgrade::cache_folder(&jars, &jar.identity().with_game("1.21.1".into()).unwrap())
+    );
+    let _ = fs::remove_dir_all(&scratch);
+}
