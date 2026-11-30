@@ -3,7 +3,7 @@
 use super::native_live_holder_tests::{mod_holder, with_mod_parts};
 use horizon_client::containers::BlockEntity;
 use horizon_core::nbt::{Compound, Tag};
-use mod_api::{BlockEntityDataError, ServerHost};
+use mod_api::{BlockEntityDataError, HostTransaction, ServerHost};
 
 const POS: (i32, i32, i32) = (1, 64, 1);
 
@@ -13,11 +13,12 @@ fn fields(speed: i32) -> Compound {
     fields
 }
 
-fn revision(game: &super::Game<'_>) -> mod_api::item::containers::ModRevision {
+/// The holder's revision: which entity it is, and how many changes it has had.
+fn revision(game: &super::Game<'_>) -> (u64, u64) {
     let BlockEntity::Mod(entity) = game.world.block_entities.get(&POS).unwrap() else {
         panic!("mod holder missing")
     };
-    entity.revision()
+    (entity.revision().identity(), entity.revision().changes())
 }
 
 #[test]
@@ -39,8 +40,8 @@ fn a_field_write_is_seen_by_the_next_read_and_save_and_sends_nothing_until_asked
             assert_eq!(entity.saved_fields(game), Ok(fields(16)), "id and x are not fields");
             assert_ne!(revision(game), before);
             assert_eq!(
-                revision(game).identity(),
-                before.identity(),
+                revision(game).0,
+                before.0,
                 "written in place, not loaded as a new entity"
             );
             let saved = horizon_client::save::block_entity_encode::encode(
