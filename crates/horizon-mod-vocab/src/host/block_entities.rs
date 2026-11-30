@@ -57,6 +57,17 @@ pub trait BlockEntitiesBackend {
     #[access(WorldOnly)]
     fn block_entity_data(&self, entity: BlockEntityRef) -> Option<Compound>;
     /// Side: both.
+    /// A mod block entity's saved fields (`ModBlockEntityFields::nbt`: its saved compound
+    /// without `id`, `x`, `y`, `z` and `Items`), cloned and nothing more: no save as
+    /// [`BlockEntitiesBackend::block_entity_data`] does, the way a Java block entity's own
+    /// code reads its fields. On the server or in a client's copy. Stale for an invalidated
+    /// handle; Unavailable for a vanilla block entity.
+    #[access(WorldOnly)]
+    fn block_entity_saved_fields(
+        &self,
+        entity: BlockEntityRef,
+    ) -> Result<Compound, BlockEntityDataError>;
+    /// Side: both.
     /// The vanilla lock's item predicate, if present on a loaded block entity.
     #[access(WorldOnly)]
     fn block_entity_lock(&self, entity: BlockEntityRef) -> Option<Compound>;
@@ -128,6 +139,23 @@ pub trait BlockEntitiesBackendMut {
         entity: BlockEntityRef,
         data: Compound,
     ) -> Result<bool, BlockEntityError>;
+    /// Side: server.
+    /// Replaces a mod block entity's saved fields in place, as a Java block entity's code
+    /// writes its fields, and gives it a new revision; `id`, `x`, `y`, `z` and `Items` in
+    /// `fields` are ignored. It does nothing more: no save, load, `setChanged`,
+    /// `sendBlockUpdated`, same-state block write or comparator update. Call
+    /// [`BlockEntitiesBackendMut::block_entity_set_changed`] where vanilla's code calls
+    /// `setChanged()` (the chunk is saved and comparators re-read it), and
+    /// [`BlockEntitiesServerHost::block_entity_sync`] where it calls `sendBlockUpdated`.
+    /// Joins the current transaction: an abort puts the fields back. Ok(false) for equal
+    /// fields or fields nested too deep; Stale for an invalidated or unwritable handle
+    /// (a client, or the entity out for its own tick); Unavailable for a vanilla block entity.
+    #[access(WorldOnly)]
+    fn block_entity_set_saved_fields(
+        &mut self,
+        entity: BlockEntityRef,
+        fields: Compound,
+    ) -> Result<bool, BlockEntityDataError>;
     /// Side: server.
     /// `BlockEntity.setChanged`: mark the chunk and notify comparators immediately, even
     /// inside a transaction and for equal contents. Aborting storage does not undo an issued

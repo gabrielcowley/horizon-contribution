@@ -1,0 +1,4 @@
+# Block entity field writes run against a prepared game with a mod block entity.
+horizon-client game::block_entity_field_write_tests::a_field_write_is_seen_by_the_next_read_and_save_and_sends_nothing_until_asked lib daily resources
+horizon-client game::block_entity_field_write_tests::an_aborted_transaction_puts_the_fields_back lib daily resources
+horizon-client game::block_entity_field_write_tests::a_vanilla_block_entity_or_a_stale_handle_is_refused lib daily resources

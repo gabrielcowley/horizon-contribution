@@ -370,6 +370,51 @@ impl Game<'_> {
         Ok(true)
     }
 
+    /// A mod block entity's saved fields, cloned: no save, on the server or in the client's
+    /// copy. Stale for an invalidated handle; Unavailable for a vanilla entity.
+    pub(super) fn block_entity_saved_fields(
+        &self,
+        entity: BlockEntityRef,
+    ) -> Result<Compound, BlockEntityDataError> {
+        let (_, block_entity) = self
+            .native_block_entity_target(entity)
+            .ok_or(BlockEntityDataError::Stale)?;
+        let BlockEntity::Mod(block_entity) = block_entity else {
+            return Err(BlockEntityDataError::Unavailable);
+        };
+        Ok(block_entity.nbt.clone())
+    }
+
+    /// Replaces a mod block entity's saved fields in place under the current transaction,
+    /// with a new revision and nothing else: no load, notice, sync or comparator update, which
+    /// the mod asks for itself (`set_changed`, `block_entity_sync`).
+    pub(super) fn block_entity_set_saved_fields(
+        &mut self,
+        entity: BlockEntityRef,
+        mut fields: Compound,
+    ) -> Result<bool, BlockEntityDataError> {
+        let key = self
+            .native_block_entity_write_key(entity)
+            .ok_or(BlockEntityDataError::Stale)?;
+        let block_entity = self
+            .mod_block_entity_write_target(key)
+            .ok_or(BlockEntityDataError::Unavailable)?;
+        // What the saved compound holds beside the fields (`decode_mod_block_entity`).
+        for field in ["id", "x", "y", "z", "Items"] {
+            fields.remove(&field.into());
+        }
+        // The compound itself is depth 0, as `/data merge` counts it.
+        if block_entity.nbt == fields
+            || fields
+                .values()
+                .any(|tag| horizon_client::nbt_path::too_deep(tag, 1))
+        {
+            return Ok(false);
+        }
+        self.write_mod_block_entity(key, |block_entity| block_entity.nbt = fields);
+        Ok(true)
+    }
+
     fn mod_block_entity_write_target(&self, key: (i32, i32, i32)) -> Option<&ModBlockEntity> {
         let BlockEntity::Mod(block_entity) = self.world.block_entities.get(&key)? else {
             return None;
