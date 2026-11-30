@@ -47,7 +47,9 @@ cargo horizon-mod check target/horizon-mod/my_mod.hmod   # the registry's checks
 - `registry build|review|check|list|release|page` is the registry repository's CI ([the registry index](../reference/registry-index.md)).
 - `use-jar <path> [--take <prefix>]...` records an original Java jar as an external asset/data source (staging its
   bytes in `<game home>/jars/<sha512>.jar` outside the mod project), optionally layering only the prefixes it takes
-  ([Java jars as external assets](#java-jars-as-external-assets)).
+  ([Java jars as external assets](#java-jars-as-external-assets)). `use-jar --check` reads each listed jar from
+  there and, for one naming its `game`, lists the data files its upgraded layer leaves out
+  ([the manifest's `game`](../reference/manifest.md)).
 
 ## Declare content in code
 

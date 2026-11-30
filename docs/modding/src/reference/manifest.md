@@ -249,6 +249,38 @@ list, a leading, trailing or doubled `/`, a `.` or `..` segment, `\`, a glob cha
 `use-jar --take` also refuses an entry that matches no file in the jar; the game, which trusts the hash,
 only logs one. Two mods listing the same file each layer their own `take`.
 
+**A jar made for an older game.** A `[[jar]]` table may add `game`, the Minecraft version the jar was
+made for. Horizon then upgrades the data files its `take` keeps from that version's shape to this one's as
+it composes the layer, the same on a server and a client. Today `game` takes `"1.21.1"`; the manifest is
+refused for any other value.
+
+```toml
+[[jar]]
+id = "original_mod"
+version = "1.8.4"
+sha512 = "…"
+game = "1.21.1"
+take = ["assets/original_mod", "data/original_mod"]
+```
+
+The upgrade covers vanilla's reloadable tables and what names vanilla ids in any data file:
+
+- recipes get this version's ingredients and keep NeoForge's `neoforge:conditions` as written; a list
+  mixing tags and items, which this version can only say as a tag, becomes an item tag the upgrade writes
+  under the recipe's namespace (`<namespace>:upgraded_recipes/<recipe>/<n>`), and a `smithing_trim` names
+  the trim pattern whose `template_item` is its template;
+- loot tables, advancements and predicate files take this version's shape;
+- item components (`minecraft:custom_model_data`, `minecraft:food`) take theirs wherever a data file holds
+  `components`;
+- painting variants gain the `title` and `author` the old version showed from their language keys;
+- ids and vanilla tags this version renamed are renamed, and additions to vanilla tags it removed move to
+  the tag that replaced them (`#minecraft:tall_flowers` to `#minecraft:flowers`) or are left out.
+
+A file the upgrade can't bring to this version is left out, and the game logs each one;
+`cargo horizon-mod use-jar --check` lists them before you play. A mod's own data formats are left as they
+are, apart from those renames. The upgraded layer is cached in `<game home>/jar-upgrades/`, by the jar's
+SHA-512, the upgrader's version and the `take`.
+
 **Client-only jars.** A jar whose `take` names no `data/` prefix is needed on clients only. Dedicated
 servers, `--headless` runs (headless game tests among them) and the launcher's `server`, the server export
 and their `--allow-jar-downloads` paths leave it out: they never fetch, open or name it in an error. A
@@ -259,7 +291,7 @@ is no separate side key.
 Original jars stay in `<game home>/jars/<sha512>.jar`; no bytes are copied into a
 mod. The launcher checks and supplies exact files, and the existing ZIP readers
 write only the decoded resource cache. The complete ordered reference list,
-including version and `take`, contributes to the composed root's stamp, so changing it
+including version, `take` and `game`, contributes to the composed root's stamp, so changing it
 rebuilds on the next resource load. Server `/reload` uses the accepted inputs of
 that composed root, not another package scan.
 
