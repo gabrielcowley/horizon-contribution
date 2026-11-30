@@ -3057,6 +3057,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "horizon-data-upgrade"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "horizon-friends"
 version = "0.1.0"
 dependencies = [
@@ -3220,6 +3227,7 @@ dependencies = [
  "cap-std",
  "getrandom 0.4.3",
  "horizon-core",
+ "horizon-data-upgrade",
  "horizon-mod-api-macros",
  "horizon-mod-surface",
  "horizon-mod-vocab",
@@ -3322,6 +3330,7 @@ dependencies = [
 name = "horizon-port-pack"
 version = "0.1.0"
 dependencies = [
+ "horizon-data-upgrade",
  "horizon-mod-api-gen",
  "horizon-mod-package",
  "serde",
