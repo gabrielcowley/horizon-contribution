@@ -5,5 +5,7 @@ use mod_api::{
     BlockFace, ContainerMouseInput, ItemEnchantments, LoadingOverlayPhase, LoadingOverlayStyle,
     MenuRef,
 };
+// Screen input actions (`screen_input_action.rs`).
+use mod_api::{ScreenInputAction, ScreenInputMoment};
 
 include!(concat!(env!("OUT_DIR"), "/mod_api_fire_generated.rs"));

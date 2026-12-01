@@ -13,8 +13,6 @@ pub(in crate::game) use fire::{
     ItemAfterVerticalCollisionCall, UpdateShapeCall,
 };
 use mod_api::{BlockEntityDataSource, BlockEntityRef, ClockAdjustment};
-// Screen input actions (`screen_input_action.rs`).
-use mod_api::{ScreenInputAction, ScreenInputMoment};
 
 use super::native_data_maps::DataMapType;
 use super::{

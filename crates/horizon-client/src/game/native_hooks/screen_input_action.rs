@@ -1,4 +1,5 @@
 use super::*;
+use mod_api::{ScreenInputAction, ScreenInputMoment};
 
 impl Game<'_> {
     /// A screen input action mod `mod_id` queued from a screen input hook, called back with the
