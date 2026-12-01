@@ -398,7 +398,7 @@ pub const COMMANDS: &[Cmd] = &[
         ["horizon-ctl screenshot view.png"], &[], mcp: true, local: false),
     // Observe
     cmd!("state", Observe, "state", "player, world, screen and crosshair target in one reply",
-        "position, block_pos, eye, yaw, pitch, velocity, on_ground, health, food, saturation, xp, effects, gamemode, dimension, time, weather, the screen or title menu, the held item, what the crosshair points at and whether an action is running.",
+        "position, block_pos, eye, yaw, pitch, velocity, on_ground, health, food, saturation, xp, effects, gamemode, dimension, time, weather, the screen or title menu, the held item, what the crosshair points at, the vehicle ridden (riding: id and type, null on foot) and whether an action is running.",
         ["horizon-ctl state"], &[], mcp: true, local: false),
     cmd!("looking-at", Observe, "looking-at", "the block or entity under the crosshair",
         "kind is block, entity or none; a block has pos, state, face, point and distance; an entity has id, type, health and distance.",
