@@ -1530,7 +1530,11 @@ fn a_refused_step_stops_water_spreading_one_way_and_not_falling() {
     for _ in 0..5 {
         w.tick();
     }
-    assert_eq!(w.get(BlockPos::new(1, 1, 0)), w.b().air(), "east is refused");
+    assert_eq!(
+        w.get(BlockPos::new(1, 1, 0)),
+        w.b().air(),
+        "east is refused"
+    );
     for side in [
         BlockPos::new(-1, 1, 0),
         BlockPos::new(0, 1, -1),

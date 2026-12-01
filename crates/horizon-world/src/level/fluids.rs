@@ -745,7 +745,8 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
         let below_pos = below(pos);
         let below_state = self.state(below_pos);
         let below_fluid = self.b.fluid(below_state);
-        if self.can_maybe_pass_through(kind, pos, state, Direction::Down, below_state, below_fluid) {
+        if self.can_maybe_pass_through(kind, pos, state, Direction::Down, below_state, below_fluid)
+        {
             let new_below = self.new_liquid(kind, below_pos, below_state);
             if self.can_be_replaced_with(below_fluid, below_pos, new_below.kind(), Direction::Down)
                 && self.can_hold_specific_fluid(below_state, new_below.kind())

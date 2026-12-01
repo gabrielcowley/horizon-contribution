@@ -1,6 +1,6 @@
 //! `fluid_can_pass_through` reaches mods from the server's fluid spread.
 use horizon_core::{geometry::Direction, position::BlockPos};
-use mod_api::{FluidCanPassThroughEvent, Flow, Hooks, LevelHost, Registrar};
+use mod_api::{Flow, FluidCanPassThroughEvent, Hooks, LevelHost, Registrar};
 use std::sync::Mutex;
 
 static HEARD: Mutex<Vec<(BlockPos, BlockPos, Direction, String)>> = Mutex::new(Vec::new());
