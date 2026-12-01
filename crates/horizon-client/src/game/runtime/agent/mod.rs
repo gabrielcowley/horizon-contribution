@@ -609,6 +609,16 @@ impl Game<'_> {
             "busy": self.agent.task.as_ref().map(|t| t.name),
             "ticks": self.ticks,
         });
+        // The vehicle the player rides (`Entity.getVehicle`), whatever its kind: a boat, a
+        // minecart, a mob or a mod's general entity. Set apart: the macro above is near the
+        // crate's recursion limit.
+        state["riding"] = self.riding.map_or(Value::Null, |id| {
+            let kind = self
+                .entity(id)
+                .and_then(|vehicle| self.entity_kind(vehicle))
+                .map(|kind| self.entity_type_key_id(kind));
+            json!({ "id": id, "type": kind })
+        });
         // Who caused the input, and whether a repro recording runs.
         let mut input = self.input_trace.summary();
         self.repro
