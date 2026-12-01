@@ -5,7 +5,10 @@ use horizon_client::assets::Properties;
 use horizon_client::camera::NearPlane;
 use horizon_client::fog::{FogData, FogInputs, FogType, settle_rain_fog, update_rain_fog};
 use horizon_client::{
-    animate_tick::{AnimateContext, animate_tick, campfire_particles, marker_particle_target},
+    animate_tick::{
+        AnimateContext, HookedPicks, animate_tick_hooked, campfire_particles,
+        marker_particle_target,
+    },
     biome::Biomes,
     blocks::{BlockFacts, Fluid},
     containers::BlockEntity,
@@ -748,6 +751,7 @@ impl Game<'_> {
             thundering,
             ultrawarm: self.dimension_type().water_evaporates,
         };
+        let mut animate_picks = None;
         if let Some(e) = eye {
             let block = [
                 e[0].floor() as i32,
@@ -760,8 +764,25 @@ impl Game<'_> {
             if let Some(registry) = &self.pack.polytone_particles {
                 registry.set_biomes(biomes);
             }
-            animate_tick(self.res.animate(), &mut self.particles, &ctx, block);
+            // A mod block's `animate_tick` part hook: its picks are recorded and told below,
+            // with nothing looked up while no part hooks any block.
+            let listens = |state| {
+                super::api_values::block_state::block_listens(mod_api::HookId::AnimateTick, state)
+            };
+            let mut hooked = mod_api::__private::has_scoped_hook(mod_api::HookId::AnimateTick)
+                .then(|| HookedPicks {
+                    listens: &listens,
+                    picked: Vec::new(),
+                });
+            animate_tick_hooked(
+                self.res.animate(),
+                &mut self.particles,
+                &ctx,
+                block,
+                hooked.as_mut(),
+            );
             laps.lap("tp_animate");
+            animate_picks = hooked.map(|hooked| hooked.picked);
             // The Horizon Weather option off means no rain visuals or sounds at all.
             if rain > 0.0 && self.settings.horizon.weather {
                 // ClientLevel.tickWeatherEffects: rain splashes within the weather
@@ -853,6 +874,9 @@ impl Game<'_> {
             );
         }
         laps.lap("tp_rain_campfire");
+        if let Some(picks) = animate_picks {
+            self.native_animate_ticks(picks);
+        }
     }
 
     /// A server's client's `ParticleEngine.tick`, while the level runs normally: in

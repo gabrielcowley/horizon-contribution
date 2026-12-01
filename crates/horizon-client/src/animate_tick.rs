@@ -600,9 +600,29 @@ pub fn animate_tick(
     ctx: &AnimateContext,
     player: [i32; 3],
 ) {
+    animate_tick_hooked(tables, engine, ctx, player, None);
+}
+
+/// The picks of one `ClientLevel.animateTick` that land on states a mod's block part hooks
+/// (`Block.animateTick` of a mod's block): `listens` says whether a state is hooked, and
+/// `picked` gets each such pick's position and state, in pick order, once per pick.
+pub struct HookedPicks<'a> {
+    pub listens: &'a dyn Fn(BlockStateId) -> bool,
+    pub picked: Vec<([i32; 3], BlockStateId)>,
+}
+
+/// [`animate_tick`], also recording into `hooked` the picks whose block a mod hooks, for the
+/// caller to tell once the picks are made. With `None` it is [`animate_tick`].
+pub fn animate_tick_hooked(
+    tables: &AnimateTables,
+    engine: &mut ParticleEngine,
+    ctx: &AnimateContext,
+    player: [i32; 3],
+    mut hooked: Option<&mut HookedPicks>,
+) {
     for _ in 0..667 {
-        do_animate_tick(tables, engine, ctx, player, 16, true);
-        do_animate_tick(tables, engine, ctx, player, 32, true);
+        do_animate_tick(tables, engine, ctx, player, 16, true, hooked.as_deref_mut());
+        do_animate_tick(tables, engine, ctx, player, 32, true, hooked.as_deref_mut());
     }
 }
 
@@ -626,7 +646,7 @@ pub fn animate_scene(
     }
     for _ in 0..picks {
         let pos = blocks[next_int(engine.random(), count) as usize];
-        animate_at(tables, engine, ctx, pos, pos, false);
+        animate_at(tables, engine, ctx, pos, pos, false, None);
     }
 }
 fn next_int(r: &mut LegacyRandom, bound: i32) -> i32 {
@@ -639,16 +659,18 @@ fn do_animate_tick(
     center: [i32; 3],
     r: i32,
     level: bool,
+    hooked: Option<&mut HookedPicks>,
 ) {
     let random = engine.random();
     let x = center[0] + next_int(random, r) - next_int(random, r);
     let y = center[1] + next_int(random, r) - next_int(random, r);
     let z = center[2] + next_int(random, r) - next_int(random, r);
-    animate_at(tables, engine, ctx, [x, y, z], center, level);
+    animate_at(tables, engine, ctx, [x, y, z], center, level, hooked);
 }
 
 /// One picked position's animate tick: its block's and fluid's, and with `level` the
-/// level's own (pack emitters, the creative marker, biome ambience).
+/// level's own (pack emitters, the creative marker, biome ambience). A block a mod hooks
+/// is recorded in `hooked`, where its own animate tick would run.
 fn animate_at(
     tables: &AnimateTables,
     engine: &mut ParticleEngine,
@@ -656,6 +678,7 @@ fn animate_at(
     pos: [i32; 3],
     center: [i32; 3],
     level: bool,
+    hooked: Option<&mut HookedPicks>,
 ) {
     let [x, y, z] = pos;
     if !ctx.world.loaded(x, z) {
@@ -665,6 +688,11 @@ fn animate_at(
     // A Polytone block modifier's `disable_particles` stops the block's own animate tick.
     if !engine.polytone_disables_particles(state) {
         block_animate_tick(tables, engine, ctx, state, pos, center);
+        if let Some(hooked) = hooked
+            && (hooked.listens)(state)
+        {
+            hooked.picked.push((pos, state));
+        }
     }
     // Resource packs' Polytone block emitters (#11486): nothing without such a pack.
     if level {
