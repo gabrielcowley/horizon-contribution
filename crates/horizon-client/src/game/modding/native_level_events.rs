@@ -539,8 +539,12 @@ mod tests {
             let registry = game.pack.assets.registry;
             let stone = registry.default_state("minecraft:stone").unwrap();
             let air = registry.default_state("minecraft:air").unwrap();
-            let raw = |game: &super::super::Game<'_>, state: horizon_world::registry::BlockStateId| {
-                mod_api::prelude::BlockStatesHost::block_state_raw_id(game, state.try_into_api().unwrap())
+            let raw = |game: &super::super::Game<'_>,
+                       state: horizon_world::registry::BlockStateId| {
+                mod_api::prelude::BlockStatesHost::block_state_raw_id(
+                    game,
+                    state.try_into_api().unwrap(),
+                )
             };
             // `Block.getId`: air is the registry's first state, stone's default the second.
             assert_eq!(raw(game, air), Some(0));
@@ -549,16 +553,18 @@ mod tests {
                 game.block_state_raw_id(horizon_world::registry::BlockStateId(u32::MAX)),
                 None
             );
-            game.level_events.clear();
+            // Level event 2001 with that id plays at once (`LevelEventHandler`): the state's
+            // break particles and its break sound, stone's here.
+            game.audio.capture = Some(Vec::new());
             let id = raw(game, stone).unwrap();
             assert!(game.level_level_event(level, 2001, [0, 64, 0], id));
+            let sounds = game.audio.capture.take().unwrap();
             assert!(
-                matches!(
-                    game.level_events.last(),
-                    Some(LevelEvent::LevelEvent { id: 2001, data: 1, .. })
-                ),
+                sounds
+                    .iter()
+                    .any(|s| s.event == "minecraft:block.stone.break"),
                 "{:?}",
-                game.level_events
+                sounds.iter().map(|s| &s.event).collect::<Vec<_>>()
             );
         });
     }
