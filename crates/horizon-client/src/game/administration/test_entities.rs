@@ -87,6 +87,28 @@ impl Game<'_> {
         // EntityType.END_CRYSTAL is 2 by 2.
         self.crystals
             .retain(|c| !intersects(standing(at(c.position), 2.0, 2.0), bounds));
+        // A mod's general rows, by their own box or their type's. Each is
+        // discarded as a mod's `Entity.discard` does it: its handle stops
+        // resolving now, its player and mob riders get off at once, and the
+        // removal sweep lets its general riders off and drops it.
+        let gone: Vec<u32> = self
+            .resident_entities
+            .general
+            .rows
+            .iter()
+            .filter(|row| {
+                let [lo, hi] = Self::general_local_box(row);
+                let p = at(row.position);
+                let feet = |o: [f64; 3]| [p[0] + o[0], p[1] + o[1], p[2] + o[2]];
+                intersects((feet(lo), feet(hi)), bounds)
+            })
+            .map(|row| row.id)
+            .collect();
+        for id in gone {
+            if let Some(entity) = self.entity(id) {
+                self.entity_discard(entity);
+            }
+        }
         // Entities Horizon does not simulate have no box of their own: the
         // position decides.
         self.others.retain(|o| {
