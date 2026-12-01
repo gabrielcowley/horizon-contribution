@@ -1,0 +1,2 @@
+# A mod refusing a fluid's sideways step (gap/fluid-spread-veto).
+horizon-client game::fluid_can_pass_through_tests::a_mod_stops_water_spreading_east lib daily resources

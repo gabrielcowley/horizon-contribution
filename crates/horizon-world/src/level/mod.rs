@@ -524,6 +524,18 @@ pub trait LevelAccess: BlockEntityNeighbors {
     fn create_fluid_source(&self, _pos: BlockPos, _state: BlockStateId, vanilla: bool) -> bool {
         vanilla
     }
+    /// Whether `fluid` (named by its source), spreading sideways from `from`, may pass to the
+    /// next block in `direction` (`FlowingFluid.canPassThrough`), asked only where vanilla lets
+    /// it. Asked for every step a spread and its slope search look at: answer fast. The default
+    /// allows.
+    fn fluid_can_pass_through(
+        &self,
+        _from: BlockPos,
+        _direction: Direction,
+        _fluid: FluidKind,
+    ) -> bool {
+        true
+    }
     /// What a mod's fluid does at `pos`, given what it registered (its `FluidPart`s).
     fn mod_fluid_rules(
         &self,

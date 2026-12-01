@@ -537,9 +537,15 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
             self.can_hold_fluid(bottom, flowing_of(kind))
         }
     }
+    /// `FlowingFluid.canMaybePassThrough`: the part of `canPassThrough` the spread asks before
+    /// it works out the new fluid, and the fall asks alone. Mods are asked last about a sideways
+    /// step `from` a block, where vanilla lets the fluid pass (`fluid_can_pass_through`, as
+    /// Java mods inject at `canPassThrough`): a refused step isn't spread to or searched past.
+    /// The fall isn't asked.
     fn can_maybe_pass_through(
         &self,
         kind: FluidKind,
+        from: BlockPos,
         source: BlockStateId,
         direction: Direction,
         test: BlockStateId,
@@ -548,16 +554,21 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
         !self.is_source_of(kind, test_fluid)
             && self.can_hold_any_fluid(test)
             && self.can_pass_through_wall(direction, source, test)
+            && (direction == Direction::Down
+                || self
+                    .level
+                    .fluid_can_pass_through(from, direction, source_of(kind)))
     }
     fn can_pass_through(
         &self,
         kind: FluidKind,
+        from: BlockPos,
         source: BlockStateId,
         direction: Direction,
         test: BlockStateId,
         test_fluid: FluidState,
     ) -> bool {
-        self.can_maybe_pass_through(kind, source, direction, test, test_fluid)
+        self.can_maybe_pass_through(kind, from, source, direction, test, test_fluid)
             && self.can_hold_specific_fluid(test, flowing_of(kind))
     }
     fn context_state(&self, context: &mut SpreadContext, pos: BlockPos) -> BlockStateId {
@@ -601,7 +612,7 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
             let test_pos = rel(pos, direction);
             let test_state = self.context_state(context, test_pos);
             let test_fluid = self.b.fluid(test_state);
-            if self.can_pass_through(kind, state, direction, test_state, test_fluid) {
+            if self.can_pass_through(kind, pos, state, direction, test_state, test_fluid) {
                 if self.context_is_hole(kind, context, test_pos) {
                     return pass;
                 }
@@ -634,7 +645,7 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
             let test_pos = rel(pos, direction);
             let test_state = self.state(test_pos);
             let test_fluid = self.b.fluid(test_state);
-            if !self.can_maybe_pass_through(kind, state, direction, test_state, test_fluid) {
+            if !self.can_maybe_pass_through(kind, pos, state, direction, test_state, test_fluid) {
                 continue;
             }
             let new_fluid = self.new_liquid(kind, test_pos, test_state);
@@ -734,7 +745,7 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
         let below_pos = below(pos);
         let below_state = self.state(below_pos);
         let below_fluid = self.b.fluid(below_state);
-        if self.can_maybe_pass_through(kind, state, Direction::Down, below_state, below_fluid) {
+        if self.can_maybe_pass_through(kind, pos, state, Direction::Down, below_state, below_fluid) {
             let new_below = self.new_liquid(kind, below_pos, below_state);
             if self.can_be_replaced_with(below_fluid, below_pos, new_below.kind(), Direction::Down)
                 && self.can_hold_specific_fluid(below_state, new_below.kind())

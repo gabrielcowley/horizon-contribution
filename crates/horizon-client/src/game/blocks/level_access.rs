@@ -164,6 +164,30 @@ impl LevelAccess for GameLevel<'_> {
         }
         can_convert
     }
+    fn fluid_can_pass_through(
+        &self,
+        from: BlockPos,
+        direction: Direction,
+        fluid: horizon_world::fluid::FluidKind,
+    ) -> bool {
+        if !self.native_authoritative
+            || !mod_api::__private::listened(mod_api::HookId::FluidCanPassThrough)
+        {
+            return true;
+        }
+        let [dx, dy, dz] = direction.normal();
+        let to = BlockPos::new(from.x + dx, from.y + dy, from.z + dz);
+        let mut cancel = false;
+        self.native_fluid_can_pass_through(
+            self.dimension,
+            from,
+            to,
+            direction,
+            fluid.name(),
+            &mut cancel,
+        );
+        !cancel
+    }
     fn mod_fluid_rules(
         &self,
         pos: BlockPos,

@@ -57,6 +57,11 @@ pub(crate) struct TestLevel {
     pub guarded: HashSet<BlockPos>,
     /// The states `template_suppressed` names: blocks of a mod that is off.
     pub suppressed: HashSet<BlockStateId>,
+    /// Sideways fluid steps refused, by the block they leave and their direction, as a mod's
+    /// `fluid_can_pass_through` would.
+    pub walls: HashSet<(BlockPos, Direction)>,
+    /// The directions `fluid_can_pass_through` was asked about.
+    pub pass_asks: std::cell::RefCell<Vec<Direction>>,
     /// How many times `allow_fluid_tick` was asked.
     pub fluid_asks: std::cell::Cell<u32>,
     /// What `adjust_signal` answers at a position: the weak and direct signal,
@@ -140,6 +145,8 @@ impl TestLevel {
             block_events_ready: true,
             guarded: HashSet::new(),
             suppressed: HashSet::new(),
+            walls: HashSet::new(),
+            pass_asks: Default::default(),
             fluid_asks: Default::default(),
             fire_asks: Default::default(),
             source_asks: Default::default(),
@@ -306,6 +313,15 @@ impl LevelAccess for TestLevel {
     fn allow_fluid_tick(&self, pos: BlockPos, _fluid: &'static str) -> bool {
         self.fluid_asks.set(self.fluid_asks.get() + 1);
         !self.guarded.contains(&pos)
+    }
+    fn fluid_can_pass_through(
+        &self,
+        from: BlockPos,
+        direction: Direction,
+        _fluid: crate::fluid::FluidKind,
+    ) -> bool {
+        self.pass_asks.borrow_mut().push(direction);
+        !self.walls.contains(&(from, direction))
     }
     fn template_suppressed(&self, state: BlockStateId) -> bool {
         self.suppressed.contains(&state)
@@ -1486,6 +1502,52 @@ fn water_keeps_spreading_over_waterlogged_scaffolding() {
         let pos = BlockPos::new(d, 1, 0);
         assert_eq!(w.prop(pos, "level"), d.to_string(), "flow at {d}");
     }
+}
+
+#[test]
+fn a_refused_step_stops_water_spreading_one_way_and_not_falling() {
+    // `FlowingFluid.canPassThrough`, as a mod refuses it: water leaving the
+    // source eastward is stopped, and the other three ways spread as before.
+    let mut w = world!();
+    w.floor(0, 10, "stone");
+    let water = w.id("water", &[]);
+    let source = BlockPos::new(0, 1, 0);
+    w.level.walls.insert((source, Direction::East));
+    // A source two blocks over the floor, every sideways step from it refused.
+    let high = BlockPos::new(6, 3, 6);
+    for direction in [
+        Direction::North,
+        Direction::South,
+        Direction::West,
+        Direction::East,
+    ] {
+        w.level.walls.insert((high, direction));
+    }
+    w.set(source, water);
+    w.set(high, water);
+    // Water ticks every 5: the sources' first spread, before the water they
+    // spread spreads on.
+    for _ in 0..5 {
+        w.tick();
+    }
+    assert_eq!(w.get(BlockPos::new(1, 1, 0)), w.b().air(), "east is refused");
+    for side in [
+        BlockPos::new(-1, 1, 0),
+        BlockPos::new(0, 1, -1),
+        BlockPos::new(0, 1, 1),
+    ] {
+        assert_eq!(w.prop(side, "level"), "1", "spread to {side:?}");
+    }
+    // The fall isn't a sideways step: it isn't asked, and the water falls.
+    assert_eq!(w.prop(BlockPos::new(6, 2, 6), "level"), "8", "the fall");
+    assert!(
+        w.level.pass_asks.borrow().contains(&Direction::East),
+        "asked about the refused step"
+    );
+    assert!(
+        !w.level.pass_asks.borrow().contains(&Direction::Down),
+        "never asked about the fall"
+    );
 }
 
 #[test]

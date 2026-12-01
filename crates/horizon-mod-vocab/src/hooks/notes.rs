@@ -479,6 +479,14 @@ For mods that run where the world is simulated: a dedicated server, a LAN host, 
   counted sources over a solid block or a source make a new one. `can_convert` starts as the fluid's rule
   (`water_source_conversion` or `lava_source_conversion`). Spread checks work out new fluids too, so this is asked
   often: answer fast.
+- **`fluid_can_pass_through(dimension, from, to, direction, fluid, cancel)`** (on `GameLevel`): a fluid spreading
+  sideways from `from` is about to be let through to `to`, the next block in `direction`
+  (`FlowingFluid.canPassThrough`, where Java mods inject). Set `cancel` and that step is refused as if a wall stood
+  there: the spread neither flows there nor searches for a slope past it, so the water runs the ways left open. Unlike
+  `block_spread`, which refuses a flow once its directions are chosen, this changes which directions are chosen. Asked
+  only where vanilla lets the fluid pass; a fall isn't asked. `fluid` is the spreading fluid's source id. Asked for
+  every step a spread and its slope search look at, up to some hundreds per fluid tick: answer fast. With no
+  listener the cost is one `listened` branch per step.
 - **`leaves_decay(dimension, pos, cancel)`** (on `GameLevel`): a non-persistent leaf block at distance 7 is
   about to decay. Set `cancel` to keep it.
 - **`inventory_block_start(player, name, pos, cancel)`**: a guest is about to open an inventory supplied by a
