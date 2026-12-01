@@ -23,6 +23,15 @@ pub trait Hooks {
     /// press's release still runs, and its characters
     /// are GLFW's separate char callback and still come; see
     /// `screen_char_typed_pre`.
+    ///
+    /// The host is shared, so the hook cannot send a payload now or close a
+    /// screen: `event.queue(action)` queues a [`ScreenInputAction`] for that.
+    /// As soon as this hook returns, before the screen handles the input (or
+    /// the input stops, when cancelled) and before the next input event, the
+    /// game calls the `screen_input_action` of the mod the action names with
+    /// `&mut dyn ClientHost` and `ScreenInputMoment::KeyPressed`, in the order the
+    /// actions were queued. Diverges from upstream: NeoForge's handler acts
+    /// in place.
     #[hook(
         side = "client",
         contract = "cancel",

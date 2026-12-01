@@ -990,7 +990,7 @@ impl Game<'_> {
         // left down, right down, left up sends no drag while right is still held.
         self.drag_button = pressed.then_some(button);
     }
-    pub(super) fn screen_mouse_dragged(&self, previous: (f32, f32)) -> ScreenMousePre {
+    pub(super) fn screen_mouse_dragged(&mut self, previous: (f32, f32)) -> ScreenMousePre {
         if !self.screen_mouse_hooks_input() || self.cursor == previous {
             return ScreenMousePre::NotFired;
         }
@@ -1015,13 +1015,16 @@ impl Game<'_> {
         let button = super::glfw_button(button);
         let delta = [self.cursor.0 - previous.0, self.cursor.1 - previous.1];
         let mut canceled = false;
+        let mut actions = Vec::new();
         self.native_screen_mouse_dragged_pre(
             &screen,
             button,
             delta,
             super::glfw_modifiers(self.modifiers),
             &mut canceled,
+            &mut actions,
         );
+        self.run_screen_input_actions(mod_api::ScreenInputMoment::MouseDragged, actions);
         if canceled {
             ScreenMousePre::Canceled
         } else {
@@ -1139,7 +1142,8 @@ impl Game<'_> {
     /// control socket's `key` command both ask before a screen acts on a key.
     /// False when no screen of the hooks' is open, and for a key with no
     /// vanilla name.
-    pub(super) fn screen_key_pressed(&self, key: KeyCode, repeat: bool) -> bool {
+    /// What the listeners queue runs before this returns, with the client write host.
+    pub(super) fn screen_key_pressed(&mut self, key: KeyCode, repeat: bool) -> bool {
         if !mod_api::__private::listened(mod_api::HookId::ScreenKeyPressedPre) {
             return false;
         }
@@ -1150,16 +1154,21 @@ impl Game<'_> {
             return false;
         };
         let mut canceled = false;
+        let mut actions = Vec::new();
         self.native_screen_key_pressed_pre(
             &screen,
             name,
             repeat,
             super::glfw_modifiers(self.modifiers),
             &mut canceled,
+            &mut actions,
         );
+        self.run_screen_input_actions(mod_api::ScreenInputMoment::KeyPressed, actions);
         canceled
     }
-    pub(super) fn screen_key_released(&self, key: KeyCode) -> bool {
+    /// Whether the key release `key` over the open screen went no further
+    /// (`native_screen_key_released_pre`); what the listeners queue runs before this returns.
+    pub(super) fn screen_key_released(&mut self, key: KeyCode) -> bool {
         if !mod_api::__private::listened(mod_api::HookId::ScreenKeyReleasedPre) {
             return false;
         }
@@ -1170,12 +1179,15 @@ impl Game<'_> {
             return false;
         };
         let mut canceled = false;
+        let mut actions = Vec::new();
         self.native_screen_key_released_pre(
             &screen,
             name,
             super::glfw_modifiers(self.modifiers),
             &mut canceled,
+            &mut actions,
         );
+        self.run_screen_input_actions(mod_api::ScreenInputMoment::KeyReleased, actions);
         canceled
     }
     /// `native_screen_char_typed_pre` for one character, with the focused

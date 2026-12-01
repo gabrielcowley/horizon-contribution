@@ -14,6 +14,15 @@ pub trait Hooks {
     /// release the screen took ends the drag or the scroll it began, as it
     /// does in vanilla, and no guard here un-cancels it. Same screens as the
     /// press; a press that opened another screen ends on that one.
+    ///
+    /// The host is shared, so the hook cannot send a payload now or close a
+    /// screen: `event.queue(action)` queues a [`ScreenInputAction`] for that.
+    /// As soon as this hook returns, before the screen handles the input (or
+    /// the input stops, when cancelled) and before the next input event, the
+    /// game calls the `screen_input_action` of the mod the action names with
+    /// `&mut dyn ClientHost` and `ScreenInputMoment::MouseButtonReleased`, in the order the
+    /// actions were queued. Diverges from upstream: NeoForge's handler acts
+    /// in place.
     #[hook(
         side = "client",
         contract = "cancel",

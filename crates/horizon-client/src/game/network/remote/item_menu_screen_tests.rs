@@ -372,7 +372,7 @@ fn check_client_menus(game: &mut Game<'_>, packets: MenuPackets) {
     assert_eq!(ITEM_DRAWS.load(Ordering::Relaxed), 1);
     let view = game.screen_view(&batch, Screen::Inventory);
     let mut canceled = false;
-    game.native_screen_mouse_button_pressed_pre(&view, 0, 0, &mut canceled);
+    game.native_screen_mouse_button_pressed_pre(&view, 0, 0, &mut canceled, &mut Vec::new());
     assert!(canceled, "a mod can match its control by the menu id");
 
     apply(game, packets.after_move);

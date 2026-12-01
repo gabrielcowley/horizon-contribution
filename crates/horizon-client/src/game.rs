@@ -9751,21 +9751,29 @@ impl Game<'_> {
             {
                 let (button, modifiers) = (glfw_button(*button), glfw_modifiers(self.modifiers));
                 let mut canceled = false;
-                if *state == ElementState::Pressed {
+                let mut actions = Vec::new();
+                let moment = if *state == ElementState::Pressed {
                     self.native_screen_mouse_button_pressed_pre(
                         &screen,
                         button,
                         modifiers,
                         &mut canceled,
+                        &mut actions,
                     );
+                    mod_api::ScreenInputMoment::MouseButtonPressed
                 } else {
                     self.native_screen_mouse_button_released_pre(
                         &screen,
                         button,
                         modifiers,
                         &mut canceled,
+                        &mut actions,
                     );
-                }
+                    mod_api::ScreenInputMoment::MouseButtonReleased
+                };
+                // What the listeners queued runs now, with the client write host, before the
+                // screen handles the press or release (`Screen.mouseReleased` sends in place).
+                self.run_screen_input_actions(moment, actions);
                 if canceled {
                     return Ok(());
                 }
@@ -9940,11 +9948,17 @@ impl Game<'_> {
                         && let Some(screen) = self.screen_view_now()
                     {
                         let mut canceled = false;
+                        let mut actions = Vec::new();
                         self.native_screen_mouse_scrolled_pre(
                             &screen,
                             [scaled(raw_x), scaled(raw_y)],
                             glfw_modifiers(self.modifiers),
                             &mut canceled,
+                            &mut actions,
+                        );
+                        self.run_screen_input_actions(
+                            mod_api::ScreenInputMoment::MouseScrolled,
+                            actions,
                         );
                         if canceled {
                             return Ok(());

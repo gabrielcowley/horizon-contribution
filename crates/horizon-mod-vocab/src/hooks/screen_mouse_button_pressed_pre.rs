@@ -20,6 +20,15 @@ pub trait Hooks {
     /// connect and loading screens, nor for server dialogs or prompts.
     /// It does fire for the active book or sign editor. Controller and keyboard
     /// focus clicks are only reported when routed to an editor overlay.
+    ///
+    /// The host is shared, so the hook cannot send a payload now or close a
+    /// screen: `event.queue(action)` queues a [`ScreenInputAction`] for that.
+    /// As soon as this hook returns, before the screen handles the input (or
+    /// the input stops, when cancelled) and before the next input event, the
+    /// game calls the `screen_input_action` of the mod the action names with
+    /// `&mut dyn ClientHost` and `ScreenInputMoment::MouseButtonPressed`, in the order the
+    /// actions were queued. Diverges from upstream: NeoForge's handler acts
+    /// in place.
     #[hook(
         side = "client",
         contract = "cancel",

@@ -921,6 +921,7 @@ mod tests {
                     false,
                     0,
                     &mut canceled,
+                    &mut Vec::new(),
                 );
                 assert!(canceled, "the mod handled the confirmation");
                 assert_eq!(

@@ -69,6 +69,10 @@ impl Game<'_> {
 mod editor_overlay_tests;
 
 #[cfg(test)]
+#[path = "native_client_screens/screen_input_actions_tests.rs"]
+mod screen_input_actions_tests;
+
+#[cfg(test)]
 mod client_screen_tests {
     use super::*;
     use crate::game::native_entity_refs::tests::with_client_game;

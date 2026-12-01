@@ -169,6 +169,7 @@ mod tests {
                         false,
                         0,
                         &mut cancelled,
+                        &mut Vec::new(),
                     );
                     assert!(cancelled);
                     let dimensions = game.preset_editor_dimensions().unwrap();

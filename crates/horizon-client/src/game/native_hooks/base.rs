@@ -1262,14 +1262,17 @@ impl Game<'_> {
     /// connect and loading screens, nor for server dialogs or prompts.
     /// The active book or sign editor receives it, including clicks routed
     /// there from the controller or keyboard focus.
+    /// Queue a `ScreenInputAction` in `actions` to send or close: the caller runs them
+    /// with the client write host as soon as this returns (`run_screen_input_actions`).
     pub(in crate::game) fn native_screen_mouse_button_pressed_pre(
         &self,
         screen: &ScreenView<'_>,
         button: i32,
         modifiers: u32,
         canceled: &mut bool,
+        actions: &mut Vec<mod_api::ScreenInputAction>,
     ) {
-        self.fire_screen_mouse_button_pressed_pre(screen, button, modifiers, canceled);
+        self.fire_screen_mouse_button_pressed_pre(screen, button, modifiers, canceled, actions);
     }
     /// A mouse button went up over the open screen
     /// (`ScreenEvent.MouseButtonReleased.Pre`, vanilla's
@@ -1283,18 +1286,23 @@ impl Game<'_> {
     /// release the screen took ends the drag or the scroll it began, as it
     /// does in vanilla, and no guard here un-cancels it. Same screens as the
     /// press; a press that opened another screen ends on that one.
+    /// Queue a `ScreenInputAction` in `actions` to send or close: the caller runs them
+    /// with the client write host as soon as this returns (`run_screen_input_actions`).
     pub(in crate::game) fn native_screen_mouse_button_released_pre(
         &self,
         screen: &ScreenView<'_>,
         button: i32,
         modifiers: u32,
         canceled: &mut bool,
+        actions: &mut Vec<mod_api::ScreenInputAction>,
     ) {
-        self.fire_screen_mouse_button_released_pre(screen, button, modifiers, canceled);
+        self.fire_screen_mouse_button_released_pre(screen, button, modifiers, canceled, actions);
     }
     /// Before a real held-button movement reaches screen drag handlers.
     /// `screen.mouse` is the current GUI position; `delta` is its GUI-space movement.
     /// Cancel keeps the new cursor position but skips all screen drag handlers.
+    /// Queue a `ScreenInputAction` in `actions` to send or close: the caller runs them
+    /// with the client write host as soon as this returns (`run_screen_input_actions`).
     pub(in crate::game) fn native_screen_mouse_dragged_pre(
         &self,
         screen: &ScreenView<'_>,
@@ -1302,8 +1310,9 @@ impl Game<'_> {
         delta: [f32; 2],
         modifiers: u32,
         canceled: &mut bool,
+        actions: &mut Vec<mod_api::ScreenInputAction>,
     ) {
-        self.fire_screen_mouse_dragged_pre(screen, button, delta, modifiers, canceled);
+        self.fire_screen_mouse_dragged_pre(screen, button, delta, modifiers, canceled, actions);
     }
     /// The wheel turned over the open screen (`ScreenEvent.MouseScrolled.Pre`,
     /// vanilla's `Screen.mouseScrolled`): `screen` is the screen it is,
@@ -1326,14 +1335,17 @@ impl Game<'_> {
     /// does not fire on the connect and loading screens or server dialogs and
     /// prompts. The active book or sign editor receives it, including wheels
     /// routed there from a controller.
+    /// Queue a `ScreenInputAction` in `actions` to send or close: the caller runs them
+    /// with the client write host as soon as this returns (`run_screen_input_actions`).
     pub(in crate::game) fn native_screen_mouse_scrolled_pre(
         &self,
         screen: &ScreenView<'_>,
         scroll: [f64; 2],
         modifiers: u32,
         canceled: &mut bool,
+        actions: &mut Vec<mod_api::ScreenInputAction>,
     ) {
-        self.fire_screen_mouse_scrolled_pre(screen, scroll, modifiers, canceled);
+        self.fire_screen_mouse_scrolled_pre(screen, scroll, modifiers, canceled, actions);
     }
     /// A key went down over the open screen (`ScreenEvent.KeyPressed.Pre`,
     /// vanilla's `Screen.keyPressed`): `screen` is the screen it is, `key`
@@ -1356,6 +1368,8 @@ impl Game<'_> {
     /// release still runs, and its characters
     /// are GLFW's separate char callback and still come; see
     /// `native_screen_char_typed_pre`.
+    /// Queue a `ScreenInputAction` in `actions` to send or close: the caller runs them
+    /// with the client write host as soon as this returns (`run_screen_input_actions`).
     pub(in crate::game) fn native_screen_key_pressed_pre(
         &self,
         screen: &ScreenView<'_>,
@@ -1363,19 +1377,23 @@ impl Game<'_> {
         repeat: bool,
         modifiers: u32,
         canceled: &mut bool,
+        actions: &mut Vec<mod_api::ScreenInputAction>,
     ) {
-        self.fire_screen_key_pressed_pre(screen, key, repeat, modifiers, canceled);
+        self.fire_screen_key_pressed_pre(screen, key, repeat, modifiers, canceled, actions);
     }
     /// Before an open screen handles a named key's release (same screen gate as key presses).
     /// Cancel bypasses screen handling; physical keys and mapped keyboard hold/toggle state release.
+    /// Queue a `ScreenInputAction` in `actions` to send or close: the caller runs them
+    /// with the client write host as soon as this returns (`run_screen_input_actions`).
     pub(in crate::game) fn native_screen_key_released_pre(
         &self,
         screen: &ScreenView<'_>,
         key: &str,
         modifiers: u32,
         canceled: &mut bool,
+        actions: &mut Vec<mod_api::ScreenInputAction>,
     ) {
-        self.fire_screen_key_released_pre(screen, key, modifiers, canceled);
+        self.fire_screen_key_released_pre(screen, key, modifiers, canceled, actions);
     }
     /// A character was typed at the open screen
     /// (`ScreenEvent.CharacterTyped.Pre`, vanilla's `Screen.charTyped`):
