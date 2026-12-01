@@ -9,3 +9,4 @@ horizon-client game::general::tick_tests::a_row_that_discards_itself_leaves_at_t
 horizon-client game::general_sync_tests::a_client_seats_a_general_rider_where_the_server_placed_it lib daily resources
 horizon-client game::general_sync_tests::a_client_seats_a_mob_on_a_general_vehicle_where_the_server_placed_it lib daily resources
 horizon-client game::general_sync_tests::a_tracker_gets_a_general_vehicles_passengers_and_their_places lib daily resources
+horizon-client game::general_sync_tests::state_names_the_general_vehicle_the_player_rides lib daily resources

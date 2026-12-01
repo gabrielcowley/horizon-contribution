@@ -507,6 +507,55 @@ fn a_client_seats_a_general_rider_where_the_server_placed_it() {
     });
 }
 
+/// horizon-ctl's `state` names the general row the window's player rides, by its id and its
+/// type, as it does any vehicle, and says `null` again once the server lets the player off.
+#[test]
+#[ignore = "daily"]
+fn state_names_the_general_vehicle_the_player_rides() {
+    with_declared(|| {
+        with_client(|game| {
+            let kind = game
+                .remote
+                .as_ref()
+                .unwrap()
+                .builtin
+                .get("minecraft:entity_type")
+                .unwrap()
+                .id(KIND)
+                .unwrap();
+            game.handle_packet(C::AddEntity(play::AddEntity {
+                id: 40,
+                uuid: 40,
+                kind,
+                position: [0.5, 64.0, 0.5],
+                velocity: [0.0; 3],
+                pitch: 0,
+                yaw: 0,
+                head_yaw: 0,
+                data: 0,
+            }))
+            .unwrap();
+            assert_eq!(game.state_value()["riding"], serde_json::Value::Null);
+            let me = game.remote.as_ref().unwrap().entity_id;
+            game.handle_packet(C::SetPassengers(play::SetPassengers {
+                vehicle: 40,
+                passengers: vec![me],
+            }))
+            .unwrap();
+            assert_eq!(
+                game.state_value()["riding"],
+                serde_json::json!({ "id": 40, "type": KIND })
+            );
+            game.handle_packet(C::SetPassengers(play::SetPassengers {
+                vehicle: 40,
+                passengers: vec![],
+            }))
+            .unwrap();
+            assert_eq!(game.state_value()["riding"], serde_json::Value::Null);
+        });
+    });
+}
+
 /// A client seats a mob on a general vehicle where the vehicle's synced rider places say, as
 /// it does a general rider: the shared pass that seats mobs on other tracked entities, at their
 /// feet, leaves a general vehicle's mob riders where the vehicle's own pass put them.
