@@ -1,0 +1,3 @@
+# Screen input actions run against a prepared game, a window and Vulkan: a mod screen, an integrated server and a payload channel.
+horizon-client game::native_client_screens::screen_input_actions_tests::a_payload_queued_on_a_release_reaches_the_server_before_the_next_client_tick lib daily resources
+horizon-client game::native_client_screens::screen_input_actions_tests::a_close_queued_on_a_key_press_closes_the_screen_before_the_next_frame lib daily resources

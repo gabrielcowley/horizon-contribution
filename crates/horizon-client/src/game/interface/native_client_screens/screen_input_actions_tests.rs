@@ -6,7 +6,9 @@ use super::{
     client_screen_tests::{logged_in, sent},
 };
 use crate::game::{
-    event_loop::EventLoopCtl, input_trace::InputOrigin, native_entity_refs::tests::with_client_game,
+    event_loop::EventLoopCtl,
+    input_trace::InputOrigin,
+    native_entity_refs::tests::{run_fresh_cases, with_client_game},
 };
 use mod_api::{
     ClientHost, Flow, Hooks, IPayloadContext, IPayloadHandler, ModEntry, PayloadAccepted,
@@ -20,8 +22,10 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 use winit::{
+    dpi::PhysicalSize,
     event::{DeviceId, ElementState, MouseButton, WindowEvent},
-    event_loop::ControlFlow,
+    event_loop::{ControlFlow, EventLoop},
+    window::Window,
 };
 
 const CHANNEL: &str = "screen_send:value";
@@ -33,6 +37,41 @@ impl EventLoopCtl for TestLoop {
     }
 
     fn set_control_flow(&self, _: ControlFlow) {}
+}
+
+/// A hidden window and its renderer: the screen input hooks fire only on a window's screen. One
+/// event loop per process, so each test runs as a fresh case.
+fn give_a_window(game: &mut Game<'_>) -> EventLoop<()> {
+    let mut builder = EventLoop::builder();
+    #[cfg(target_os = "linux")]
+    {
+        use winit::platform::x11::EventLoopBuilderExtX11;
+        builder.with_x11().with_any_thread(true);
+    }
+    let event_loop = builder.build().unwrap();
+    #[allow(deprecated)]
+    let window = Arc::new(
+        event_loop
+            .create_window(
+                Window::default_attributes()
+                    .with_visible(false)
+                    .with_inner_size(PhysicalSize::new(640, 480)),
+            )
+            .unwrap(),
+    );
+    game.options.offscreen = true;
+    game.renderer = Some(game.new_renderer(window.clone()).unwrap());
+    game.window = Some(window);
+    event_loop
+}
+
+/// Whether this is the test's parent run, which runs it again in a fresh process.
+fn fresh(name: &str) -> bool {
+    run_fresh_cases(
+        &format!("game::native_client_screens::screen_input_actions_tests::{name}"),
+        "HORIZON_SCREEN_INPUT_ACTIONS_CASE",
+        &["1"],
+    )
 }
 
 fn release(game: &mut Game<'_>) {
@@ -112,6 +151,9 @@ impl Hooks for Board {
 #[test]
 #[ignore = "daily"]
 fn a_payload_queued_on_a_release_reaches_the_server_before_the_next_client_tick() {
+    if fresh("a_payload_queued_on_a_release_reaches_the_server_before_the_next_client_tick") {
+        return;
+    }
     let received = Arc::new(AtomicUsize::new(0));
     let bytes = Arc::new(Mutex::new(Vec::new()));
     let sends = Sends::default();
@@ -140,16 +182,21 @@ fn a_payload_queued_on_a_release_reaches_the_server_before_the_next_client_tick(
                 Some(&options),
             )
             .unwrap();
-            let deadline = Instant::now() + Duration::from_secs(60);
-            while !game
-                .remote
-                .as_ref()
-                .is_some_and(|remote| remote.logged_in && remote.joined)
+            let deadline = Instant::now() + Duration::from_secs(180);
+            while !(game.player.is_some()
+                && game
+                    .remote
+                    .as_ref()
+                    .is_some_and(|remote| remote.logged_in && remote.joined))
             {
                 assert!(Instant::now() < deadline, "integrated play became ready");
                 game.poll_remote().unwrap();
                 std::thread::yield_now();
             }
+            let _event_loop = give_a_window(game);
+            game.remote.as_mut().unwrap().level_load.finish();
+            game.title = None;
+            game.screen = Screen::Playing;
             let host: &mut dyn ClientHost = game;
             assert!(host.mod_screen_open("screen_send"), "the board opens");
 
@@ -228,6 +275,9 @@ impl Hooks for Bystander {
 #[test]
 #[ignore = "daily"]
 fn a_close_queued_on_a_key_press_closes_the_screen_before_the_next_frame() {
+    if fresh("a_close_queued_on_a_key_press_closes_the_screen_before_the_next_frame") {
+        return;
+    }
     let heard = Arc::new(Mutex::new(Vec::new()));
     let mods = vec![
         ModEntry::new("bystander", Box::new(Bystander(heard.clone()))),
@@ -236,7 +286,11 @@ fn a_close_queued_on_a_key_press_closes_the_screen_before_the_next_frame() {
     .into();
     mod_platform::testing::with_mods(mods, || {
         with_client_game(|game| {
+            let _event_loop = give_a_window(game);
             let mut reader = logged_in(game);
+            game.remote.as_mut().unwrap().level_load.finish();
+            game.title = None;
+            game.screen = Screen::Playing;
             let host: &mut dyn ClientHost = game;
             assert!(host.mod_screen_open("closer"), "the screen opens");
             assert_eq!(game.screen_view_now().map(|view| view.id), Some("mod"));
