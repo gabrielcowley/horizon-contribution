@@ -162,7 +162,12 @@ so check `is_loaded` first. It also answers tag and fluid questions without a `H
 `fluid_state(pos)` (`getFluidState`, `None` where the block read is),
 `state_fluid_state(state)` and `fluid_in_tag(fluid_name, tag)`. Fluid reads return `FluidState` with a
 `FluidKey`, amount, falling flag and engine-derived source flag; `is_empty()` and `is_source()` report
-those states without a registry lookup. `block_state_id(name)` parses a block and properties, and `block_state_default(block)` gives a block's default state, as on `Host`; both return `None` for invalid input or unavailable context. Tag reads are `None` when authoritative tags are unavailable, including on a client before its server's tags are applied. For item membership and member lists, use `Host::tags()`: resolve a `TagKey` with `Tags::key`, then call `Tags::is_in_tag`, `Tags::items` or `Tags::fluids`. Membership reads return `None` on clients until server-sent tags are applied, which `tags_updated` announces; they never substitute local resource-pack tags.
+those states without a registry lookup. Placement and survival checks read what vanilla's blocks
+read where they stand: `collision_shape(pos)` (`getCollisionShape(level, pos)`, the boxes in the
+block's own space, empty for air, a flower or a torch) and `can_be_replaced(pos)`
+(`canBeReplaced()`, the block's `replaceable` property), both `None` where `pos` is not loaded or
+outside the build height. A level event that carries a block state (2001's break particles) takes
+vanilla's numeric id of it, `Host::block_state_raw_id(state)` (`Block.getId`). `block_state_id(name)` parses a block and properties, and `block_state_default(block)` gives a block's default state, as on `Host`; both return `None` for invalid input or unavailable context. Tag reads are `None` when authoritative tags are unavailable, including on a client before its server's tags are applied. For item membership and member lists, use `Host::tags()`: resolve a `TagKey` with `Tags::key`, then call `Tags::is_in_tag`, `Tags::items` or `Tags::fluids`. Membership reads return `None` on clients until server-sent tags are applied, which `tags_updated` announces; they never substitute local resource-pack tags.
 `default_components_bound` precedes `tags_updated` after item defaults are published and readable.
 Both notices carry `TagsUpdateCause`: `ServerDataLoad { reload }` for the server's initial data
 load or reload, and `ClientPacketReceived { integrated_server }` for a client's applied tags.

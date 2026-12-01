@@ -224,6 +224,12 @@ impl LevelHost for ReadLevel<'_, '_> {
         self.game
             .state_fluid_state(state.try_into_engine(&()).ok()?)
     }
+    fn collision_shape(&self, pos: [i32; 3]) -> Option<Vec<[f64; 6]>> {
+        super::native_world_read::collision_shape_at(&self.game.world, self.game.collision, pos)
+    }
+    fn can_be_replaced(&self, pos: [i32; 3]) -> Option<bool> {
+        super::native_world_read::can_be_replaced_at(&self.game.world, self.game.res.facts(), pos)
+    }
     fn fluid_in_tag(&self, fluid: &str, tag: &str) -> Option<bool> {
         Some(super::native_world_read::fluid_in_tag(
             self.game.items(),

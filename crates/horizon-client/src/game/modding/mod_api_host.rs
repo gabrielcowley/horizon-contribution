@@ -451,6 +451,12 @@ impl mod_api::LevelHost for super::GameLevel<'_> {
             state.try_into_engine(&()).ok()?,
         )
     }
+    fn collision_shape(&self, pos: [i32; 3]) -> Option<Vec<[f64; 6]>> {
+        super::native_world_read::collision_shape_at(self.world, self.collision, pos)
+    }
+    fn can_be_replaced(&self, pos: [i32; 3]) -> Option<bool> {
+        super::native_world_read::can_be_replaced_at(self.world, self.facts, pos)
+    }
     fn fluid_in_tag(&self, fluid: &str, tag: &str) -> Option<bool> {
         self.native_authoritative
             .then(|| super::native_world_read::fluid_in_tag(self.items, fluid, tag))

@@ -32,6 +32,14 @@ pub trait BlockStatesHost {
     #[access(Metadata)]
     fn block_state_string(&self, state: BlockState) -> Option<String>;
     /// Side: both.
+    /// Vanilla's numeric id of `state` (`Block.getId`, its place in
+    /// `Block.BLOCK_STATE_REGISTRY`): the `data` of a level event that carries a block state
+    /// (`2001` a block's break particles and sound, `2014`, `3008`), as
+    /// `level.level_event(host, 2001, pos, id)`. Valid for the running game only; never save it.
+    /// None for an unknown key or local ordinal.
+    #[access(Metadata)]
+    fn block_state_raw_id(&self, state: BlockState) -> Option<i32>;
+    /// Side: both.
     /// The default state of the resolved `block` key:
     /// `Block.defaultBlockState`, the one a block takes when nothing else
     /// says. None for an unknown block.

@@ -1,0 +1,3 @@
+# The level's collision and replaceability reads and the numeric state id (gap/placement-reads).
+horizon-client game::native_level_events::tests::a_states_raw_id_is_vanillas_and_plays_its_break_event lib daily resources
+horizon-client game::native_world_read::tests::a_hooks_level_reads_the_collision_shape_and_replaceability_where_a_block_stands lib daily resources

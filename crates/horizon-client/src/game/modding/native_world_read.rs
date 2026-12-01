@@ -106,6 +106,49 @@ pub(super) fn fluid_in_tag(items: &Items, fluid: &str, tag: &str) -> bool {
 
 /// `FluidState.getShape`'s one box for `fluid` with `above` over it: up to a full block under
 /// the same fluid (`FluidState.getHeight`), else to the fluid's own height. None for no fluid.
+/// `BlockState.getCollisionShape(level, pos)` of the block at `pos` in `world`, with an empty
+/// collision context: its boxes in the block's own space. None where `pos` is not loaded or
+/// outside the build height, and where a world-dependent shape can't be read.
+pub(super) fn collision_shape_at(
+    world: &World,
+    collision: &horizon_world::block_collision::BlockCollisionRegistry<'_>,
+    [x, y, z]: [i32; 3],
+) -> Option<Vec<[f64; 6]>> {
+    if !world.is_loaded_at(x, y, z) {
+        return None;
+    }
+    let mut scene = horizon_client::collisions::SceneCollisions {
+        world,
+        binding: collision,
+        subject: None,
+    };
+    let shape = collision
+        .collision_shape(&mut scene, world.block(x, y, z), [x, y, z])
+        .ok()?;
+    Some(
+        shape
+            .boxes()
+            .iter()
+            .map(|b| {
+                let (lo, hi) = (b.min_position(), b.max_position());
+                [lo.x, lo.y, lo.z, hi.x, hi.y, hi.z]
+            })
+            .collect(),
+    )
+}
+
+/// `BlockState.canBeReplaced()` of the block at `pos` in `world`: its block's `replaceable`
+/// property. None where `pos` is not loaded or outside the build height.
+pub(super) fn can_be_replaced_at(
+    world: &World,
+    facts: &horizon_client::blocks::BlockFacts,
+    [x, y, z]: [i32; 3],
+) -> Option<bool> {
+    world
+        .is_loaded_at(x, y, z)
+        .then(|| facts.get(world.block(x, y, z)).replaceable)
+}
+
 fn fluid_shape(fluid: EngineFluidState, above: Option<EngineFluidState>) -> Option<[f64; 6]> {
     if fluid.kind() == FluidKind::Empty {
         return None;
@@ -1003,6 +1046,68 @@ mod tests {
             );
             assert_eq!(host.fluid_empty_sound("minecraft:empty"), None);
             assert_eq!(host.fluid_empty_sound("nope:missing"), None);
+        });
+    }
+
+    #[test]
+    #[ignore = "daily"]
+    fn a_hooks_level_reads_the_collision_shape_and_replaceability_where_a_block_stands() {
+        with_game(|game| {
+            game.world
+                .chunks
+                .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+            let registry = game.pack.assets.registry;
+            for (x, name) in [
+                (0, "minecraft:stone"),
+                (1, "minecraft:poppy"),
+                (2, "minecraft:torch"),
+                (3, "minecraft:short_grass"),
+                (4, "minecraft:water"),
+                (5, "minecraft:oak_fence"),
+            ] {
+                game.world
+                    .set(x, 64, 0, registry.default_state(name).unwrap())
+                    .unwrap();
+            }
+            let (stone, poppy, torch, grass, water, fence, air) = (
+                [0, 64, 0],
+                [1, 64, 0],
+                [2, 64, 0],
+                [3, 64, 0],
+                [4, 64, 0],
+                [5, 64, 0],
+                [6, 64, 0],
+            );
+            let unloaded = [100, 64, 100];
+            // The level `state_for_placement`, `can_survive`, `update_shape` and
+            // `neighbor_changed` are given.
+            game.with_level(|_, host, _| {
+                assert_eq!(
+                    host.collision_shape(stone),
+                    Some(vec![[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]])
+                );
+                for empty in [poppy, torch, water, air] {
+                    assert_eq!(host.collision_shape(empty), Some(vec![]), "{empty:?}");
+                }
+                // A fence post's collision is 1.5 blocks high (`FenceBlock`'s collision shapes).
+                let post = host.collision_shape(fence).unwrap();
+                assert_eq!(post.len(), 1);
+                assert_eq!(post[0][4], 1.5);
+                assert_eq!(host.collision_shape(unloaded), None);
+                assert_eq!(host.collision_shape([0, 4000, 0]), None);
+
+                for (pos, replaceable) in [
+                    (air, true),
+                    (grass, true),
+                    (water, true),
+                    (stone, false),
+                    (torch, false),
+                ] {
+                    assert_eq!(host.can_be_replaced(pos), Some(replaceable), "{pos:?}");
+                }
+                assert_eq!(host.can_be_replaced(unloaded), None);
+                assert_eq!(host.can_be_replaced([0, 4000, 0]), None);
+            });
         });
     }
 }

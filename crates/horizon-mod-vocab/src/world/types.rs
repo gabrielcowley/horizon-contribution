@@ -1500,6 +1500,23 @@ pub trait LevelHost {
     fn state_fluid_state(&self, _state: BlockState) -> Option<FluidState> {
         unimplemented!("LevelHost::state_fluid_state")
     }
+    /// `BlockState.getCollisionShape(level, pos)` of the block at `pos`, with an empty collision
+    /// context: its boxes, each `[min x, y, z, max x, y, z]` in the block's own space (a full
+    /// block is `[0, 0, 0, 1, 1, 1]`), read with the level, so a block whose shape depends on
+    /// where it stands answers its shape there. Empty for a block with no collision: air, a
+    /// flower, a torch, water. None where `pos` is not loaded or outside the build height; it
+    /// never loads a chunk.
+    fn collision_shape(&self, _pos: [i32; 3]) -> Option<Vec<[f64; 6]>> {
+        unimplemented!("LevelHost::collision_shape")
+    }
+    /// `BlockState.canBeReplaced()` of the block at `pos`: whether its block is made
+    /// `replaceable` (`BlockBehaviour.Properties.replaceable`): air, short grass, water are,
+    /// stone is not. This is the check made before writing into a place without a player's
+    /// placement, not `canBeReplaced(BlockPlaceContext)`, which also lets a slab take its second
+    /// half. None where `pos` is not loaded or outside the build height; it never loads a chunk.
+    fn can_be_replaced(&self, _pos: [i32; 3]) -> Option<bool> {
+        unimplemented!("LevelHost::can_be_replaced")
+    }
     /// `FluidState.is(TagKey)`: whether the fluid registry name is in the merged fluid tag, as `block_in_tag` reads.
     fn fluid_in_tag(&self, _fluid: &str, _tag: &str) -> Option<bool> {
         unimplemented!("LevelHost::fluid_in_tag")

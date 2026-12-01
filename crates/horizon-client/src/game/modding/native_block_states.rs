@@ -212,6 +212,12 @@ impl Game<'_> {
     pub(super) fn block_state_string(&self, state: BlockStateId) -> Option<String> {
         self.pack.assets.registry.state(state).map(serialize)
     }
+    /// Vanilla's numeric id of `state` (`Block.getId`): the engine numbers its states as
+    /// `Block.BLOCK_STATE_REGISTRY` does. None for an id no state has.
+    pub(super) fn block_state_raw_id(&self, state: BlockStateId) -> Option<i32> {
+        self.pack.assets.registry.state(state)?;
+        i32::try_from(state.0).ok()
+    }
     /// The default state of `block` (`minecraft:oak_stairs`, or `oak_stairs`):
     /// `Block.defaultBlockState`, the one a block takes when nothing else
     /// says. None for an unknown block.

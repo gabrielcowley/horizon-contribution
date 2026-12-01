@@ -529,4 +529,37 @@ mod tests {
             assert!(events(&far).is_empty(), "100 blocks away is out of range");
         });
     }
+
+    #[test]
+    #[ignore = "daily"]
+    fn a_states_raw_id_is_vanillas_and_plays_its_break_event() {
+        use super::super::api_values::TryIntoApi;
+        super::super::native_entity_refs::tests::with_game(|game| {
+            let level = game.level(game.dim.id()).unwrap();
+            let registry = game.pack.assets.registry;
+            let stone = registry.default_state("minecraft:stone").unwrap();
+            let air = registry.default_state("minecraft:air").unwrap();
+            let raw = |game: &super::super::Game<'_>, state: horizon_world::registry::BlockStateId| {
+                mod_api::prelude::BlockStatesHost::block_state_raw_id(game, state.try_into_api().unwrap())
+            };
+            // `Block.getId`: air is the registry's first state, stone's default the second.
+            assert_eq!(raw(game, air), Some(0));
+            assert_eq!(raw(game, stone), Some(1));
+            assert_eq!(
+                game.block_state_raw_id(horizon_world::registry::BlockStateId(u32::MAX)),
+                None
+            );
+            game.level_events.clear();
+            let id = raw(game, stone).unwrap();
+            assert!(game.level_level_event(level, 2001, [0, 64, 0], id));
+            assert!(
+                matches!(
+                    game.level_events.last(),
+                    Some(LevelEvent::LevelEvent { id: 2001, data: 1, .. })
+                ),
+                "{:?}",
+                game.level_events
+            );
+        });
+    }
 }
