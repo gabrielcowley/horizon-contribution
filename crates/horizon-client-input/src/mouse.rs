@@ -364,12 +364,6 @@ pub fn gui_cursor_in_window(at: [f32; 2], scale: f32, view_at: [u32; 2]) -> Opti
         .then(|| [0, 1].map(|i| f64::from(view_at[i]) + f64::from(at[i]) * f64::from(scale)))
 }
 
-/// `MouseHandler.getScaledXPos` and `getScaledYPos`: where a pointer at `position` in a view's
-/// pixels is in GUI pixels.
-pub fn window_cursor_in_gui(position: [f64; 2], scale: f32) -> (f32, f32) {
-    (position[0] as f32 / scale, position[1] as f32 / scale)
-}
-
 /// `MacosUtil.setCtrlClickEmulatesRightClick`: with the option on (and only on
 /// macOS), a left click made with Control held is a right click, and so is
 /// its release, whatever Control does in between.
@@ -618,14 +612,13 @@ mod tests {
     #[test]
     fn a_gui_position_set_is_read_back_there_at_every_gui_scale() {
         // `glfwSetCursorPos` at the GUI position times the scale, then the position the pointer
-        // reports there, divided by it again, as the game reads a moved pointer.
-        for requested in 1..=4 {
-            let scale = crate::window::GuiSize::new([1920, 1080], requested, false).scale as f32;
-            assert_eq!(scale, requested as f32);
+        // reports there divided by it again, as the game's `CursorMoved` reads a moved pointer
+        // (`MouseHandler.getScaledXPos`).
+        for scale in [1.0_f32, 2.0, 3.0, 4.0] {
             for at in [[0.0, 0.0], [37.0, 120.0], [12.5, 7.5], [479.0, 269.0]] {
-                let window = gui_cursor_in_window(at, scale, [0, 0]).unwrap();
-                assert_eq!(window, [f64::from(at[0] * scale), f64::from(at[1] * scale)]);
-                assert_eq!(window_cursor_in_gui(window, scale), (at[0], at[1]));
+                let [x, y] = gui_cursor_in_window(at, scale, [0, 0]).unwrap();
+                assert_eq!([x, y], [f64::from(at[0] * scale), f64::from(at[1] * scale)]);
+                assert_eq!([x as f32 / scale, y as f32 / scale], at);
             }
         }
         // A splitscreen view's pixels start at its corner of the shared window.

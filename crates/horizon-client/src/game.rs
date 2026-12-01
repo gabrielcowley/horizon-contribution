@@ -9856,10 +9856,7 @@ impl Game<'_> {
                         let dim = [r.config.width, r.config.height];
                         let b = Self::gui_metrics(dim, self.settings.gui_scale_inputs());
                         let previous = self.cursor;
-                        self.cursor = horizon_client_input::mouse::window_cursor_in_gui(
-                            [position.x, position.y],
-                            b.scale,
-                        );
+                        self.cursor = (position.x as f32 / b.scale, position.y as f32 / b.scale);
                         let editor_active = self.active_editor_overlay().is_some();
                         if !editor_active && self.studio_mouse_dragged(b.width) {
                             return Ok(());
