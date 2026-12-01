@@ -336,3 +336,38 @@ fn a_general_vehicle_round_trips_through_root_vehicle() {
         );
     });
 }
+
+/// A passing game test's area clear (`GameTestInfo.succeed`: the structure's bounds inflated by
+/// one, `getEntitiesOfClass(Entity.class, …)`) discards a general row whose box meets them, in
+/// the inflated margin too, and its rider gets off as from any removed vehicle; a row whose box
+/// stays outside, and the rider sitting above the bounds, are left.
+#[test]
+#[ignore = "daily"]
+fn a_passing_tests_area_clear_discards_the_general_rows_in_it() {
+    use crate::game::test_entities::{aabb_of, inflate};
+    use horizon_core::bounding_box::BoundingBox;
+    with_seats(|game, log| {
+        // Blocks 2..=4 by 200..=202 by 2..=4: the bounds run from 1 to 6, and 199 to 204.
+        let structure = BoundingBox::new([2, 200, 2], [4, 202, 4]);
+        // In the inflated margin only, near the top; its rider sits above the bounds.
+        let inside = spawn(game, "seats:seat", [1.5, 203.8, 2.5], Some(SEAT_BOX));
+        let rider = spawn(game, "seats:crate", [1.5, 210.0, 2.5], None);
+        assert!(game.entity_start_riding(rider, inside, false));
+        assert!(row_at(game, rider.id()).y >= 204.0, "the rider sits above the bounds");
+        // Its box starts a fraction past the bounds' edge.
+        let outside = spawn(game, "seats:seat", [6.25, 200.0, 2.5], Some(SEAT_BOX));
+        taken(&log);
+
+        game.discard_entities_in(inflate(aabb_of(&structure), 1.0));
+        game.native_removals_flush();
+
+        assert!(!game.is_general_row(inside.id()), "the row in the bounds stays");
+        assert!(game.is_general_row(outside.id()), "the row outside went");
+        assert!(game.is_general_row(rider.id()), "the rider above the bounds went");
+        assert_eq!(game.entity_vehicle(rider), None);
+        assert_eq!(
+            taken(&log),
+            [format!("removed {} VehicleRemoved", rider.id())]
+        );
+    });
+}
