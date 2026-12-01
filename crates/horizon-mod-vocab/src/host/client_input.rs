@@ -17,6 +17,18 @@ pub trait ClientInputClientHost {
     #[access(ClientSetup)]
     fn cursor(&self) -> [f32; 2];
     /// Side: client.
+    /// Moves the mouse to `at` in GUI pixels, as a screen calls `GLFW.glfwSetCursorPos` with
+    /// `at` times the GUI scale (`Window.getGuiScale`): the system pointer goes there, and
+    /// `cursor()` and the next screen hook's `mouse` read `at`. True when it moved. False, with
+    /// nothing moved, while the mouse is grabbed for play (`MouseHandler.isMouseGrabbed`), while
+    /// the window doesn't have the focus (GLFW ignores the call then), where the platform can't
+    /// move a free pointer (Wayland), for a position that isn't finite, for a splitscreen
+    /// player who hasn't the mouse, and on a server. Takes `&self`, so the screen hooks can
+    /// call it: a screen that puts the mouse on a button when it opens, or on the next entry
+    /// when it scrolls.
+    #[access(ClientSetup)]
+    fn set_cursor(&self, at: [f32; 2]) -> bool;
+    /// Side: client.
     /// The saved key and modifiers for an owner-bound registration, or its declared default.
     #[access(ClientSetup)]
     fn mod_key(&self, mod_id: &str, name: &str) -> Option<(String, ClientModifiers)>;

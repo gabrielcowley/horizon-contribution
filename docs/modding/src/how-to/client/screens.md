@@ -213,6 +213,20 @@ fn server_list_row_decorations(
 }
 ```
 
+## Moving the mouse
+
+`host.cursor()` reads where the mouse is, in GUI pixels, and `host.set_cursor([x, y])` moves it there, as a
+screen calls `GLFW.glfwSetCursorPos` with the position times the GUI scale: a screen that puts the mouse on
+its current entry when it opens, or on the next entry when the wheel scrolls it. The system pointer moves at
+once, and `cursor()` and the next screen hook's `mouse` read the new position. It takes `&self`, so the
+screen hooks can call it, native and wasm alike.
+
+It returns `false` and moves nothing while the mouse is grabbed for play (no screen open), while the window
+doesn't have the focus (GLFW ignores the call then), on Wayland (which moves only a locked pointer), for a
+position that isn't finite, for a splitscreen player who hasn't the mouse, and on a server. A game an agent
+runs offscreen, or a window no one has clicked into yet, leaves the person's own pointer alone and moves
+only the game's.
+
 ## Quit Game
 
 A native client mod with its own Quit Game confirmation can call `host.request_client_quit()`

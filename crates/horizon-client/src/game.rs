@@ -1859,6 +1859,9 @@ struct Game<'a> {
     /// The game is handling a key, mouse or typed-text event, from the window or the
     /// control socket: the only time a mod reaches the clipboard (`with_user_input`).
     user_input: std::cell::Cell<bool>,
+    /// Where a mod's `set_cursor` put the mouse, in GUI pixels, until the game takes it into
+    /// `cursor` (`settle_set_cursor`): the call takes `&self`, so the screen hooks can make it.
+    set_cursor: std::cell::Cell<Option<(f32, f32)>>,
     /// Select All in the append-only text fields.
     text_selection: horizon_client::clipboard::AppendSelection,
     /// The world was saved for the application ending (`save_for_exit`).
@@ -8236,6 +8239,7 @@ impl Game<'_> {
     }
 
     fn render(&mut self) -> Result<bool> {
+        self.settle_set_cursor();
         if self.screenshot_sequence.is_some() {
             return self.render_sequence_frame();
         }
@@ -9852,7 +9856,10 @@ impl Game<'_> {
                         let dim = [r.config.width, r.config.height];
                         let b = Self::gui_metrics(dim, self.settings.gui_scale_inputs());
                         let previous = self.cursor;
-                        self.cursor = (position.x as f32 / b.scale, position.y as f32 / b.scale);
+                        self.cursor = horizon_client_input::mouse::window_cursor_in_gui(
+                            [position.x, position.y],
+                            b.scale,
+                        );
                         let editor_active = self.active_editor_overlay().is_some();
                         if !editor_active && self.studio_mouse_dragged(b.width) {
                             return Ok(());
@@ -11621,6 +11628,7 @@ impl<'a> Game<'a> {
             gamemode_switcher: None,
             clipboard: Default::default(),
             user_input: Default::default(),
+            set_cursor: Default::default(),
             text_selection: Default::default(),
             saved_for_exit: false,
             client_quit: std::cell::Cell::new(ClientQuit::Running),

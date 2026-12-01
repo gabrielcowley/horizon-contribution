@@ -426,6 +426,51 @@ impl Game<'_> {
         }
         self.cursor_icon = effective;
     }
+    /// A mod's `ClientHost::set_cursor`: `GLFW.glfwSetCursorPos` at `at` (GUI pixels) times
+    /// the GUI scale, as a screen calls it. The system pointer moves at once, and `cursor()`
+    /// reads `at` until `settle_set_cursor` takes it into `cursor`. A grab that is the game's
+    /// own (offscreen, an agent's unclaimed window, a scripted run) leaves the system pointer
+    /// to the person at the computer and moves only the game's. False, with nothing moved,
+    /// where `set_cursor_refused` says so, and where the platform can't move a free pointer
+    /// (Wayland moves one only while it is locked).
+    pub(in crate::game) fn set_cursor(&self, at: [f32; 2]) -> bool {
+        let Some(renderer) = &self.renderer else {
+            return false;
+        };
+        let size = [renderer.config.width, renderer.config.height];
+        let scale = HudBatch::new(size, self.settings.gui_scale_inputs()).scale;
+        let Some([x, y]) = horizon_client_input::mouse::gui_cursor_in_window(at, scale, self.view_at)
+        else {
+            return false;
+        };
+        if set_cursor_refused(SetCursor {
+            client: self.native_window(),
+            grabbed: self.captured,
+            focused: self.focused,
+            keyboard_mouse: self.keyboard_mouse,
+            acting_for_guest: self.lan_acting.is_some(),
+        }) {
+            return false;
+        }
+        if !self.internal_grab() {
+            let Some(window) = &self.window else {
+                return false;
+            };
+            let to = winit::dpi::PhysicalPosition::new(x, y);
+            if window.set_cursor_position(to).is_err() {
+                return false;
+            }
+        }
+        self.set_cursor.set(Some((at[0], at[1])));
+        true
+    }
+    /// Takes the position a mod's `set_cursor` gave into `cursor`, for the game's own screens:
+    /// after the hooks of an input event, and before a frame is drawn.
+    pub(in crate::game) fn settle_set_cursor(&mut self) {
+        if let Some(at) = self.set_cursor.take() {
+            self.cursor = at;
+        }
+    }
     /// LevelLoadingScreen.onClose -> Gui.setScreen(null) -> grabMouse.
     pub(super) fn capture_loaded_world(&mut self) {
         // Loading may finish after focus was lost or another screen opened.
@@ -460,6 +505,25 @@ fn top_screen_pauses(dialog: Option<bool>, book: Option<bool>, screen: bool, win
     dialog.or(book).unwrap_or(screen || win)
 }
 
+/// What a mod's `set_cursor` looks at before it moves the pointer.
+struct SetCursor {
+    /// The window's own client (not a server thread or a dedicated server).
+    client: bool,
+    /// `MouseHandler.isMouseGrabbed`: the pointer is the game's, for play.
+    grabbed: bool,
+    /// The window has the focus: `glfwSetCursorPos` does nothing without it.
+    focused: bool,
+    /// Splitscreen: this player has the keyboard and mouse.
+    keyboard_mouse: bool,
+    /// The call comes while a guest's action runs on the host (`as_guest`).
+    acting_for_guest: bool,
+}
+
+/// Whether a mod's `set_cursor` leaves the pointer where it is.
+fn set_cursor_refused(set: SetCursor) -> bool {
+    !set.client || set.grabbed || !set.focused || !set.keyboard_mouse || set.acting_for_guest
+}
+
 /// What `MouseHandler.grabMouse` looks at before it takes the pointer.
 struct Grab {
     capture: bool,
@@ -490,7 +554,10 @@ fn grab_refused(grab: Grab) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Grab, grab_refused, studio_suppresses_focus_pause, top_screen_pauses};
+    use super::{
+        Grab, SetCursor, grab_refused, set_cursor_refused, studio_suppresses_focus_pause,
+        top_screen_pauses,
+    };
 
     fn grab(
         capture: bool,
@@ -522,6 +589,41 @@ mod tests {
         assert!(!grab_refused(grab(true, false, true, false, true, false)));
         assert!(!grab_refused(grab(false, true, true, false, false, false)));
         assert!(grab_refused(grab(true, false, true, true, false, true)));
+    }
+
+    /// A mod moves the mouse only where it is free on the window's own client: never while
+    /// it is grabbed for play, in a window without the focus, for a splitscreen player without
+    /// the mouse, or from a guest's action.
+    #[test]
+    fn a_mod_moves_the_mouse_only_while_it_is_free() {
+        let free = || SetCursor {
+            client: true,
+            grabbed: false,
+            focused: true,
+            keyboard_mouse: true,
+            acting_for_guest: false,
+        };
+        assert!(!set_cursor_refused(free()));
+        assert!(set_cursor_refused(SetCursor {
+            grabbed: true,
+            ..free()
+        }));
+        assert!(set_cursor_refused(SetCursor {
+            focused: false,
+            ..free()
+        }));
+        assert!(set_cursor_refused(SetCursor {
+            client: false,
+            ..free()
+        }));
+        assert!(set_cursor_refused(SetCursor {
+            keyboard_mouse: false,
+            ..free()
+        }));
+        assert!(set_cursor_refused(SetCursor {
+            acting_for_guest: true,
+            ..free()
+        }));
     }
 
     #[test]
