@@ -23,6 +23,7 @@ use horizon_client::{
     mobs::model_layers,
     text::Text,
 };
+use horizon_core::geometry::Direction as Face;
 use horizon_world::registry::BlockStateId;
 #[cfg(test)]
 use mod_api::prelude::*;
@@ -222,6 +223,13 @@ pub struct BlockEntityDraw {
     light: u32,
     /// The block drawn, for `native_draw_item`'s owner.
     block: [i32; 3],
+    /// The block's state, when the frame is drawn in the client's level: what
+    /// `native_draw_face_shown` reads its neighbours for. None in a frame with no level
+    /// around it (a mob's, a scene's, an item's), where every face shows.
+    in_level: Option<u32>,
+    /// The faces `native_draw_face_shown` was asked about, one bit per `Direction`:
+    /// a kept draw is drawn again when the block on one of them changes.
+    asked: std::cell::Cell<u8>,
     poses: Vec<Mat4>,
     lights: (Vec3, Vec3),
     vertices: Vec<Vertex>,
@@ -369,6 +377,8 @@ impl BlockEntityDraw {
             animation: 0.0,
             light,
             block,
+            in_level: None,
+            asked: std::cell::Cell::new(0),
             poses: vec![pose],
             lights,
             vertices,
@@ -646,11 +656,42 @@ struct KeptKey {
     glyphs: u64,
 }
 
+/// The neighbours a kept draw asked about (`native_draw_face_shown`): the states on
+/// those faces when it was drawn, by `Direction`. Drawn again when one of them changes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct KeptFaces {
+    /// One bit per `Direction` asked about.
+    asked: u8,
+    /// The state on each face asked about; the others are 0.
+    states: [u32; 6],
+    /// The leaves option, which the answers beside leaves follow; false when none was asked.
+    cutout_leaves: bool,
+}
+
+impl KeptFaces {
+    /// The states `neighbour` reads now on each of the `asked` faces, with the leaves option.
+    fn read(asked: u8, cutout_leaves: bool, neighbour: impl Fn(Face) -> u32) -> Self {
+        let mut states = [0; 6];
+        for face in Face::ALL {
+            if asked & (1 << face as u8) != 0 {
+                states[face as usize] = neighbour(face);
+            }
+        }
+        Self {
+            asked,
+            states,
+            cutout_leaves: asked != 0 && cutout_leaves,
+        }
+    }
+}
+
 struct KeptEntry {
     key: KeptKey,
     /// Of the block entity it was drawn from: equal, nothing changed it.
     revision: ModRevision,
     bounds: [f32; 6],
+    /// The neighbours it asked about, as they were when it was drawn.
+    faces: KeptFaces,
     /// Game time it was last drawn.
     used: i64,
     /// Relative to the block's corner.
@@ -716,6 +757,7 @@ impl KeptGeometry {
                 key,
                 revision,
                 bounds,
+                faces: KeptFaces::default(),
                 used: now,
                 vertices: kept,
                 spins,
@@ -724,6 +766,28 @@ impl KeptGeometry {
     }
     fn forget(&mut self, pos: [i32; 3]) {
         self.entries.remove(&pos);
+    }
+    /// Notes the neighbours the draw kept at `pos` asked about (`native_draw_face_shown`).
+    fn asked(&mut self, pos: [i32; 3], faces: KeptFaces) {
+        if let Some(entry) = self.entries.get_mut(&pos) {
+            entry.faces = faces;
+        }
+    }
+    /// Forgets what is kept at `pos` when a block on a face its draw asked about isn't the
+    /// one it was drawn beside, or the leaves option changed since: `neighbour` reads the
+    /// state on a face now.
+    fn forget_moved_neighbours(
+        &mut self,
+        pos: [i32; 3],
+        cutout_leaves: bool,
+        neighbour: impl Fn(Face) -> u32,
+    ) {
+        if self.entries.get(&pos).is_some_and(|e| {
+            e.faces.asked != 0
+                && KeptFaces::read(e.faces.asked, cutout_leaves, neighbour) != e.faces
+        }) {
+            self.entries.remove(&pos);
+        }
     }
     /// Forgets everything: the atlas's sprites moved.
     pub(super) fn clear(&mut self) {
@@ -791,6 +855,8 @@ impl Game<'_> {
             animation: self.animation_time(),
             light: 0,
             block: [0; 3],
+            in_level: None,
+            asked: std::cell::Cell::new(0),
             poses: Vec::new(),
             lights: diffuse_lights(self.nether_lighting()),
             vertices: std::mem::take(out),
@@ -831,6 +897,12 @@ impl Game<'_> {
                 light,
                 glyphs: self.gui.atlas.font.epoch(),
             };
+            let neighbour = |face: Face| {
+                let [dx, dy, dz] = face.normal();
+                self.world.block(pos[0] + dx, pos[1] + dy, pos[2] + dz).0
+            };
+            let cutout_leaves = self.settings.cutout_leaves;
+            kept.forget_moved_neighbours(pos, cutout_leaves, neighbour);
             if let Some(entry) = kept.get(pos, key, entity.revision(), now) {
                 if in_frustum(self.view_frustum.as_ref(), origin, entry.bounds) {
                     let start = draw.vertices.len();
@@ -864,6 +936,8 @@ impl Game<'_> {
             // Drawn relative to the block, then moved to the camera, so what
             // is kept can be moved again.
             draw.block = pos;
+            draw.in_level = Some(state);
+            draw.asked.set(0);
             draw.poses.clear();
             draw.poses.push(Mat4::IDENTITY);
             draw.light = light;
@@ -888,6 +962,10 @@ impl Game<'_> {
                     &draw.vertices[start..],
                     spins.clone(),
                     now,
+                );
+                kept.asked(
+                    pos,
+                    KeptFaces::read(draw.asked.get(), cutout_leaves, neighbour),
                 );
             } else {
                 kept.forget(pos);
@@ -997,7 +1075,8 @@ impl Game<'_> {
     /// light or resource packs change. Parts marked with `spin` keep turning on the
     /// animation clock; other geometry stays as submitted. Do not bake frame-dependent
     /// values into kept vertices: item glint and time-dependent item models stop
-    /// where they were, and neighboring blocks do not invalidate the cache.
+    /// where they were. Neighbouring blocks do not invalidate the cache, except the
+    /// block on a face asked about with `native_draw_face_shown`.
     pub(super) fn native_draw_keep(&self, draw: &mut BlockEntityDraw) {
         draw.keep();
     }
@@ -1019,6 +1098,23 @@ impl Game<'_> {
     /// 16 times block light in bits 8..16.
     pub(super) fn native_draw_light(&self, draw: &BlockEntityDraw) -> u32 {
         draw.light
+    }
+    /// `Block.shouldRenderFace(state, level, pos, face, pos.relative(face))` for the block
+    /// drawn, read from the client's level now (`BlockEntityRenderer::face_shown`, as the
+    /// meshes cull a model's faces). True in a frame with no level around it. Each face
+    /// asked about is noted, so a kept draw is drawn again when the block there changes.
+    pub(super) fn native_draw_face_shown(&self, draw: &BlockEntityDraw, face: Face) -> bool {
+        let Some(state) = draw.in_level else {
+            return true;
+        };
+        draw.asked.set(draw.asked.get() | (1 << face as u8));
+        self.res.block_entity_render().face_shown(
+            &self.world,
+            BlockStateId(state),
+            draw.block,
+            face,
+            self.settings.cutout_leaves,
+        )
     }
     /// Lights what is drawn next with `light` (as `native_draw_light` reads it).
     pub(super) fn native_draw_set_light(&self, draw: &mut BlockEntityDraw, light: u32) {
@@ -1418,6 +1514,8 @@ mod tests {
             animation: 0.0,
             light: 0xF0F0,
             block: [0; 3],
+            in_level: None,
+            asked: std::cell::Cell::new(0),
             poses: vec![Mat4::from_translation(Vec3::new(10.0, 0.0, 0.0))],
             lights: diffuse_lights(false),
             vertices: Vec::new(),
@@ -2759,6 +2857,110 @@ mod tests {
             faces[0] = Some(mod_api::CubeFace::new("mymod:block/missing"));
             assert!(!drawn.cube([0.0; 3], [16.0; 3], faces, 0xFFFFFF));
             assert_eq!(surface.vertices.len(), 4, "the casing face alone");
+        });
+    }
+
+    /// A kept draw that asked `face_shown` about its north and up faces is drawn again
+    /// when the block on either changes, or the leaves option does, and not when a block
+    /// on a face it didn't ask about changes.
+    #[test]
+    fn a_kept_draw_is_drawn_again_when_a_face_it_asked_about_changes() {
+        const STONE: u32 = 1;
+        const GLASS: u32 = 2;
+        let pos = [1, 2, 3];
+        let m = machine();
+        let asked = (1 << Face::North as u8) | (1 << Face::Up as u8);
+        // Stone to the north, air elsewhere, as it was drawn.
+        let as_drawn = |face: Face| if face == Face::North { STONE } else { 0 };
+        let kept_asking = |asked: u8| {
+            let mut kept = KeptGeometry::default();
+            kept.keep(
+                pos,
+                KEY,
+                m,
+                DEFAULT_BOUNDS,
+                &[vertex(0.5)],
+                Default::default(),
+                0,
+            );
+            kept.asked(pos, KeptFaces::read(asked, true, as_drawn));
+            kept
+        };
+        // A frame later, with `neighbour` beside it: still kept?
+        let still_kept =
+            |mut kept: KeptGeometry, cutout_leaves: bool, neighbour: &dyn Fn(Face) -> u32| {
+                kept.forget_moved_neighbours(pos, cutout_leaves, neighbour);
+                kept.get(pos, KEY, m, 1).is_some()
+            };
+        assert!(still_kept(kept_asking(asked), true, &as_drawn));
+        // Glass set to the east or below: faces it didn't ask about.
+        for other in [Face::East, Face::Down] {
+            let changed = |face: Face| if face == other { GLASS } else { as_drawn(face) };
+            assert!(still_kept(kept_asking(asked), true, &changed), "{other:?}");
+        }
+        // The stone to the north broken, or glass set on top: drawn again.
+        assert!(!still_kept(kept_asking(asked), true, &|_| 0));
+        let glass_on_top = |face: Face| {
+            if face == Face::Up {
+                GLASS
+            } else {
+                as_drawn(face)
+            }
+        };
+        assert!(!still_kept(kept_asking(asked), true, &glass_on_top));
+        // The leaves option changed: drawn again.
+        assert!(!still_kept(kept_asking(asked), false, &as_drawn));
+        // A draw that asked about nothing ignores its neighbours and the leaves option.
+        assert!(still_kept(kept_asking(0), false, &|_| GLASS));
+    }
+
+    /// `face_shown` reads the client's level as the meshes cull a model's faces
+    /// (`Block.shouldRenderFace`): a stone block's face beside stone is hidden, beside glass
+    /// or air shown. Each face asked about is noted for `keep`. A frame with no level around
+    /// it shows every face and notes none.
+    #[test]
+    #[ignore = "daily"]
+    fn a_face_beside_a_full_block_is_hidden_and_beside_air_or_glass_shown() {
+        use super::super::host::draw::GameBlockEntityDrawContext;
+        use horizon_client::chunk::Chunk;
+        use mod_api::BlockEntityDrawContext;
+        use std::sync::Arc;
+
+        super::super::native_entity_refs::tests::with_client_game(|game| {
+            game.world
+                .chunks
+                .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+            let registry = game.pack.assets.registry;
+            let stone = registry.default_state("minecraft:stone").unwrap();
+            let glass = registry.default_state("minecraft:glass").unwrap();
+            let block = [4, 64, 4];
+            game.world.set(4, 64, 4, stone).unwrap();
+            game.world.set(4, 64, 3, stone).unwrap(); // north
+            game.world.set(4, 65, 4, stone).unwrap(); // up
+            game.world.set(5, 64, 4, glass).unwrap(); // east
+            let mut surface = draw();
+            surface.block = block;
+            surface.in_level = Some(stone.0);
+            let drawn = GameBlockEntityDrawContext {
+                game,
+                surface: &mut surface,
+            };
+            assert!(!drawn.face_shown(Face::North), "beside stone");
+            assert!(!drawn.face_shown(Face::Up), "under stone");
+            assert!(drawn.face_shown(Face::East), "beside glass");
+            assert!(drawn.face_shown(Face::West), "beside air");
+            let asked = [Face::North, Face::Up, Face::East, Face::West]
+                .into_iter()
+                .fold(0, |bits, face| bits | (1 << face as u8));
+            assert_eq!(surface.asked.get(), asked);
+
+            let mut frame = draw();
+            let drawn = GameBlockEntityDrawContext {
+                game,
+                surface: &mut frame,
+            };
+            assert!(Face::ALL.into_iter().all(|face| drawn.face_shown(face)));
+            assert_eq!(frame.asked.get(), 0);
         });
     }
 

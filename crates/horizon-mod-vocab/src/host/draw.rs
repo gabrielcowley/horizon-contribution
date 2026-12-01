@@ -354,7 +354,8 @@ pub trait BlockEntityDrawContext {
     /// light or resource packs change. Parts marked with `spin` keep turning on the
     /// animation clock (`animation_time`); other geometry stays as submitted. Do not bake frame-dependent
     /// values into kept vertices: item glint and time-dependent item models stop
-    /// where they were, and neighboring blocks do not invalidate the cache.
+    /// where they were. Neighbouring blocks do not invalidate the cache, except the
+    /// block on a face the draw asked about with [`face_shown`](Self::face_shown).
     fn keep(&mut self) {
         unimplemented!("BlockEntityDrawContext::draw_keep")
     }
@@ -380,6 +381,17 @@ pub trait BlockEntityDrawContext {
     /// 16 times block light in bits 8..16.
     fn light(&self) -> u32 {
         unimplemented!("BlockEntityDrawContext::draw_light")
+    }
+    /// Whether face `face` of the block entity's own block shows, as the block's model
+    /// faces are culled: vanilla's `Block.shouldRenderFace(state, level, pos, face,
+    /// pos.relative(face))`, read from the client's level now. False beside a block that
+    /// hides it (a full stone block), true beside air or glass. A head or dial drawn on a
+    /// face can be left out where a neighbour hides it. True in a frame with no level
+    /// around it: a scene's block, a mob's, an item's. A draw that asked and `keep`s is
+    /// drawn again when the block on a face it asked about changes, not when another
+    /// neighbour does.
+    fn face_shown(&self, face: Direction) -> bool {
+        unimplemented!("BlockEntityDrawContext::draw_face_shown")
     }
     /// Lights what is drawn next with `light` (as `native_draw_light` reads it).
     fn set_light(&mut self, light: u32) {

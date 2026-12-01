@@ -359,6 +359,9 @@ impl BlockEntityDrawContext for GameBlockEntityDrawContext<'_, '_> {
     fn light(&self) -> u32 {
         self.game.native_draw_light(&*self.surface)
     }
+    fn face_shown(&self, face: Direction) -> bool {
+        self.game.native_draw_face_shown(&*self.surface, face)
+    }
     fn set_light(&mut self, light: u32) {
         self.game.native_draw_set_light(&mut *self.surface, light)
     }

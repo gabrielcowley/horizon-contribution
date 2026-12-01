@@ -335,6 +335,29 @@ position. Untinted faces return `None`. Water faces use tint index 0 and the wor
 water colour, including resource-pack water colormaps; other water indices return
 `None`. This differs from `fluid_box`, whose colour comes from its fluid stack.
 
+## Faces a neighbour hides
+
+`draw.face_shown(face)` says whether a face of the block entity's own block shows, as
+the block's model faces are culled: vanilla's `Block.shouldRenderFace(state, level, pos,
+face, pos.relative(face))`, read from the client's level as the block is drawn. Leave
+out a head or a dial on a face a neighbour hides:
+
+```rust
+for face in [Direction::North, Direction::South, Direction::West, Direction::East] {
+    if draw.face_shown(face) {
+        draw_dial(draw, face);
+    }
+}
+```
+
+- Beside a full stone block a face is hidden; beside air or glass it shows, and beside a
+  slab it depends on which side of the slab it meets. Leaves follow the player's leaves
+  option, as the meshes do.
+- In a frame with no level around it (a scene's block, a mob's, an item's) every face
+  shows.
+- A draw that asked and calls `keep` is drawn again when the block on a face it asked
+  about changes. Blocks on faces it didn't ask about don't redraw it.
+
 ## Texture pixels on the CPU
 
 A mod that colours things by the player's own textures without drawing them on the GPU

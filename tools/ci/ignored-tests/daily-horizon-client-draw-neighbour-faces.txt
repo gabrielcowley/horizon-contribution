@@ -1,0 +1,2 @@
+# A block entity's draw reads whether a face of its block shows (gap/draw-neighbour-faces).
+horizon-client game::native_block_entity_draw::tests::a_face_beside_a_full_block_is_hidden_and_beside_air_or_glass_shown lib daily resources

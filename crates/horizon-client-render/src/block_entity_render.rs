@@ -3114,19 +3114,31 @@ impl BlockEntityRenderer {
     ) -> Vec<Direction> {
         Direction::ALL
             .into_iter()
-            .filter(|&d| {
-                let [dx, dy, dz] = d.normal();
-                let neighbor = world.block(pos[0] + dx, pos[1] + dy, pos[2] + dz);
-                self.visibility.as_ref().is_none_or(|v| {
-                    v.lock()
-                        .map(|mut v| {
-                            v.should_render_face(state, neighbor, d, true)
-                                .unwrap_or(true)
-                        })
+            .filter(|&d| self.face_shown(world, state, pos, d, true))
+            .collect()
+    }
+    /// `Block.shouldRenderFace(state, level, pos, face, pos.relative(face))`: whether face
+    /// `face` of `state` at `pos` shows beside the block `world` has there, as the meshes
+    /// cull a model's faces. `cutout_leaves` is the leaves option (`LeavesBlock.skipRendering`).
+    /// True with no visibility loaded or for a state it doesn't know.
+    pub fn face_shown(
+        &self,
+        world: &World,
+        state: BlockStateId,
+        pos: [i32; 3],
+        face: Direction,
+        cutout_leaves: bool,
+    ) -> bool {
+        let [dx, dy, dz] = face.normal();
+        let neighbor = world.block(pos[0] + dx, pos[1] + dy, pos[2] + dz);
+        self.visibility.as_ref().is_none_or(|v| {
+            v.lock()
+                .map(|mut v| {
+                    v.should_render_face(state, neighbor, face, cutout_leaves)
                         .unwrap_or(true)
                 })
-            })
-            .collect()
+                .unwrap_or(true)
+        })
     }
     /// Whether this block state has a block-entity renderer here.
     pub fn renders(&self, state: u32) -> bool {
