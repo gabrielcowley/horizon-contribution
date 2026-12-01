@@ -672,6 +672,12 @@ impl<'a: 'b, 'b, L: std::ops::Deref<Target = super::GameLevel<'a>>> mod_api::Lev
     fn state_fluid_state(&self, state: mod_api::BlockState) -> Option<mod_api::FluidState> {
         mod_api::LevelHost::state_fluid_state(&*self.level, state)
     }
+    fn collision_shape(&self, pos: [i32; 3]) -> Option<Vec<[f64; 6]>> {
+        mod_api::LevelHost::collision_shape(&*self.level, pos)
+    }
+    fn can_be_replaced(&self, pos: [i32; 3]) -> Option<bool> {
+        mod_api::LevelHost::can_be_replaced(&*self.level, pos)
+    }
     fn fluid_in_tag(&self, fluid: &str, tag: &str) -> Option<bool> {
         mod_api::LevelHost::fluid_in_tag(&*self.level, fluid, tag)
     }

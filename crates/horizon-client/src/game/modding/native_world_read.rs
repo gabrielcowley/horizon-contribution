@@ -1079,34 +1079,40 @@ mod tests {
                 [6, 64, 0],
             );
             let unloaded = [100, 64, 100];
-            // The level `state_for_placement`, `can_survive`, `update_shape` and
-            // `neighbor_changed` are given.
-            game.with_level(|_, host, _| {
-                assert_eq!(
-                    host.collision_shape(stone),
-                    Some(vec![[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]])
-                );
-                for empty in [poppy, torch, water, air] {
-                    assert_eq!(host.collision_shape(empty), Some(vec![]), "{empty:?}");
-                }
-                // A fence post's collision is 1.5 blocks high (`FenceBlock`'s collision shapes).
-                let post = host.collision_shape(fence).unwrap();
-                assert_eq!(post.len(), 1);
-                assert_eq!(post[0][4], 1.5);
-                assert_eq!(host.collision_shape(unloaded), None);
-                assert_eq!(host.collision_shape([0, 4000, 0]), None);
+            // The level `state_for_placement`, `can_survive` and `update_shape` are given, and
+            // the level with its ticks that `neighbor_changed` is given.
+            game.with_level(|_, host, ticks| {
+                let with_ticks = super::super::mod_api_host::LevelTicks {
+                    level: &*host,
+                    ticks,
+                };
+                for level in [&*host as &dyn LevelHost, &with_ticks] {
+                    assert_eq!(
+                        level.collision_shape(stone),
+                        Some(vec![[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]])
+                    );
+                    for empty in [poppy, torch, water, air] {
+                        assert_eq!(level.collision_shape(empty), Some(vec![]), "{empty:?}");
+                    }
+                    // A fence post's collision is 1.5 blocks high (`FenceBlock`'s collision shapes).
+                    let post = level.collision_shape(fence).unwrap();
+                    assert_eq!(post.len(), 1);
+                    assert_eq!(post[0][4], 1.5);
+                    assert_eq!(level.collision_shape(unloaded), None);
+                    assert_eq!(level.collision_shape([0, 4000, 0]), None);
 
-                for (pos, replaceable) in [
-                    (air, true),
-                    (grass, true),
-                    (water, true),
-                    (stone, false),
-                    (torch, false),
-                ] {
-                    assert_eq!(host.can_be_replaced(pos), Some(replaceable), "{pos:?}");
+                    for (pos, replaceable) in [
+                        (air, true),
+                        (grass, true),
+                        (water, true),
+                        (stone, false),
+                        (torch, false),
+                    ] {
+                        assert_eq!(level.can_be_replaced(pos), Some(replaceable), "{pos:?}");
+                    }
+                    assert_eq!(level.can_be_replaced(unloaded), None);
+                    assert_eq!(level.can_be_replaced([0, 4000, 0]), None);
                 }
-                assert_eq!(host.can_be_replaced(unloaded), None);
-                assert_eq!(host.can_be_replaced([0, 4000, 0]), None);
             });
         });
     }
