@@ -1095,9 +1095,10 @@ mod tests {
         assert_eq!(well.tint, 0xFF9A9A9A);
     }
 
-    /// Too narrow for the wide step, results with chances sit slot to slot and
-    /// write every other chance a line lower; the block and a fallback action
-    /// make room for both lines.
+    /// Too narrow for the wide step (120 pixels here) but wide enough for the
+    /// row slot to slot (104), results with chances sit slot to slot and write
+    /// every other chance a line lower; the block and a fallback action make
+    /// room for both lines.
     #[test]
     fn narrow_results_stagger_their_chances() {
         let shown = Shown {
@@ -1112,15 +1113,15 @@ mod tests {
             note_widths: Vec::new(),
             action: Some(true),
         };
-        let narrow = shown.results(100.0);
+        let narrow = shown.results(108.0);
         assert_eq!(
             (narrow.step, narrow.lines, narrow.staggered),
             (SLOT, 2.0, true)
         );
-        let (at, _, action) = shown.places(100.0);
+        let (at, _, action) = shown.places(108.0);
         assert_eq!(at[2].0 - at[1].0, SLOT);
         assert!(action.1 >= at[3].1 + SLOT + 2.0 * CHANCE_TEXT);
-        assert!(shown.block(100.0) >= at[3].1 + SLOT + 2.0 * CHANCE_TEXT);
+        assert!(shown.block(108.0) >= at[3].1 + SLOT + 2.0 * CHANCE_TEXT);
         let wide = shown.results(200.0);
         assert_eq!(
             (wide.step, wide.lines, wide.staggered),
