@@ -238,10 +238,8 @@ impl Shown {
         let (_, _, action) = self.places(room);
         let results = self.results(room);
         let rows = self.chances.len().div_ceil(results.per_row).max(1);
-        let bottom = results.first.1
-            + (rows - 1) as f32 * results.row
-            + SLOT
-            + results.lines * CHANCE_TEXT;
+        let bottom =
+            results.first.1 + (rows - 1) as f32 * results.row + SLOT + results.lines * CHANCE_TEXT;
         let h = h.max(bottom);
         match self.action {
             Some(_) => h.max(action.1 + 12.0),
@@ -330,7 +328,11 @@ impl Shown {
     /// The note's lines, `room` wide: broken at the last space that fits,
     /// or mid-word when none does, as vanilla's `StringSplitter.splitLines`.
     fn note_lines(&self, room: f32) -> Vec<String> {
-        let chars: Vec<(char, f32)> = self.note.chars().zip(self.note_widths.iter().copied()).collect();
+        let chars: Vec<(char, f32)> = self
+            .note
+            .chars()
+            .zip(self.note_widths.iter().copied())
+            .collect();
         let mut lines = Vec::new();
         let mut start = 0;
         while start < chars.len() {
@@ -381,7 +383,10 @@ impl Shown {
             (last.0 + SLOT + 4.0, last.1 + 3.0)
         } else {
             // Under the result, past the lines its chance is written on.
-            (last.0 + 3.0, last.1 + SLOT + results.lines * CHANCE_TEXT + 2.0)
+            (
+                last.0 + 3.0,
+                last.1 + SLOT + results.lines * CHANCE_TEXT + 2.0,
+            )
         };
         while at.len() < inputs {
             at.push((f32::NAN, f32::NAN));
@@ -880,7 +885,8 @@ impl Game<'_> {
         let [back_arrow, forward] = layout.recipe_arrows();
         let turn = if page > 0 && inside(cursor, [back_arrow.0, back_arrow.1, ARROW.0, ARROW.1]) {
             Some(page - 1)
-        } else if page + 1 < starts.len() && inside(cursor, [forward.0, forward.1, ARROW.0, ARROW.1])
+        } else if page + 1 < starts.len()
+            && inside(cursor, [forward.0, forward.1, ARROW.0, ARROW.1])
         {
             Some(page + 1)
         } else {
@@ -1107,13 +1113,19 @@ mod tests {
             action: Some(true),
         };
         let narrow = shown.results(100.0);
-        assert_eq!((narrow.step, narrow.lines, narrow.staggered), (SLOT, 2.0, true));
+        assert_eq!(
+            (narrow.step, narrow.lines, narrow.staggered),
+            (SLOT, 2.0, true)
+        );
         let (at, _, action) = shown.places(100.0);
         assert_eq!(at[2].0 - at[1].0, SLOT);
         assert!(action.1 >= at[3].1 + SLOT + 2.0 * CHANCE_TEXT);
         assert!(shown.block(100.0) >= at[3].1 + SLOT + 2.0 * CHANCE_TEXT);
         let wide = shown.results(200.0);
-        assert_eq!((wide.step, wide.lines, wide.staggered), (CHANCE_STEP, 1.0, false));
+        assert_eq!(
+            (wide.step, wide.lines, wide.staggered),
+            (CHANCE_STEP, 1.0, false)
+        );
     }
 
     /// A single input with four results, three with chances, a note and an
@@ -1125,7 +1137,12 @@ mod tests {
             width: 1,
             height: 1,
             slots: vec![Vec::new(); 5],
-            chances: vec![None, Some("50%".into()), Some("12.5%".into()), Some("0.5%".into())],
+            chances: vec![
+                None,
+                Some("50%".into()),
+                Some("12.5%".into()),
+                Some("0.5%".into()),
+            ],
             fluid_inputs: Vec::new(),
             fluid_outputs: Vec::new(),
             note: note.into(),
@@ -1209,19 +1226,21 @@ mod tests {
     /// The Machines tab of the Fork's `panel-recipes-check`: cooking, the
     /// four results, smithing, brewing and fluid wells.
     fn machines() -> Pages {
-        let recipe = |layout, slots: usize, chances: usize, wells: (usize, usize)| Shown {
-            layout,
-            width: if layout == BrowserLayout::Grid { 2 } else { 1 },
-            height: 1,
-            slots: vec![Vec::new(); slots + chances],
-            chances: vec![None; chances],
-            fluid_inputs: Vec::new(),
-            fluid_outputs: Vec::new(),
-            note: String::new(),
-            note_widths: Vec::new(),
-            action: None,
-        }
-        .with_wells(wells);
+        let recipe = |layout, slots: usize, chances: usize, wells: (usize, usize)| {
+            Shown {
+                layout,
+                width: if layout == BrowserLayout::Grid { 2 } else { 1 },
+                height: 1,
+                slots: vec![Vec::new(); slots + chances],
+                chances: vec![None; chances],
+                fluid_inputs: Vec::new(),
+                fluid_outputs: Vec::new(),
+                note: String::new(),
+                note_widths: Vec::new(),
+                action: None,
+            }
+            .with_wells(wells)
+        };
         Pages {
             title: "Machines".into(),
             tabs: Vec::new(),
@@ -1284,7 +1303,10 @@ mod tests {
                     .iter()
                     .map(|r| r.height(layout.width()))
                     .sum();
-                assert!(used <= room || end - start == 1, "{screen:?} page {start}: {used} > {room}");
+                assert!(
+                    used <= room || end - start == 1,
+                    "{screen:?} page {start}: {used} > {room}"
+                );
             }
         }
     }
