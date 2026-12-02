@@ -330,6 +330,18 @@ fn main() -> Result<()> {
         }
     }
 
+    // Every item tag the run resolved, in full: a mod whose recipe types the game doesn't load
+    // reads their files itself, and their ingredients' tags resolve through these.
+    let item_tags: BTreeMap<&String, Vec<&String>> = items
+        .item_tags
+        .iter()
+        .map(|(tag, members)| {
+            let mut ids: Vec<&String> = members.iter().collect();
+            ids.sort();
+            (tag, ids)
+        })
+        .collect();
+
     let report = json!({
         "states": registry.len(),
         "build_seconds": built,
@@ -338,6 +350,7 @@ fn main() -> Result<()> {
         "items": item_rows,
         "recipes": recipe_rows,
         "block_tags": block_tags,
+        "item_tags": item_tags,
         "vanilla_sounds": vanilla_sounds,
     });
     fs::write(out, serde_json::to_vec(&report)?)?;

@@ -901,6 +901,8 @@ python3 tools/mod_port_harness.py --work <work>      # or --jars/--deps to expor
   the root its log names (`content from N mod(s) in ROOT`), and pass that with the mod's package
   folder: `mod_port_probe --root ROOT PREPARED WORK OUT.json --mod DIR`. WORK then needs only
   `oracle/facts.json`, and `compare_mod` reads the output as it reads a content mod's.
+  Both modes also write `item_tags`, every item tag the run resolved with all its members, for a
+  mod whose own recipe types the game doesn't load: their ingredients' tags resolve through them.
 - `tools/mod_port_harness.py` compares them per mod (blocks, properties, sounds, shapes, drops,
   placement against the template's in the oracle, vanilla tags, recipes, items) and writes
   `<work>/mods/<id>/harness/result.json`. It maps 1.21.1 sound events to 26.3's through the
