@@ -670,6 +670,7 @@ impl Game<'_> {
         super::native_special_renderers::reload();
         self.texture_atlases_stitched();
         self.native_model_baking_completed();
+        self.recipe_viewer.bump();
         self.native_client_resources_reloaded();
         Ok(())
     }

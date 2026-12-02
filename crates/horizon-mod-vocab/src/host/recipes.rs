@@ -185,6 +185,40 @@ pub trait RecipesClientHost {
     /// this first.
     #[access(WorldOnly)]
     fn panel_owner(&self) -> Option<String>;
+    /// Side: client.
+    /// Every mod's recipe categories for a recipe viewer to show (`recipe_viewer_categories`),
+    /// in dispatch order, with the version they are of and the categories the game refused.
+    /// The game asks the mods the first time this is called after the list changed, and
+    /// otherwise returns the list it kept, shared: read it once per version
+    /// (`recipe_viewer_categories_version`) rather than each frame. Empty outside a world.
+    #[access(WorldOnly)]
+    fn recipe_viewer_categories(&mut self) -> RecipeViewerCategories;
+    /// Side: client.
+    /// The version of the recipe categories (`recipe_viewer_categories`): it goes up when a mod
+    /// says its categories changed (`recipe_viewer_categories_changed`), when the server's
+    /// recipes arrive (`recipes_received`) and after a resource reload. A viewer asks it each
+    /// frame it is open and reads the list again when it moved. A change of language needs no
+    /// new version: titles and notes stay translatable.
+    #[access(WorldOnly)]
+    fn recipe_viewer_categories_version(&self) -> u64;
+    /// Side: client.
+    /// Says your recipe categories changed (a config that turns one on arrived): the version goes
+    /// up, and the mods are asked again when a viewer next reads the list.
+    #[access(WorldOnly)]
+    fn recipe_viewer_categories_changed(&mut self);
+    /// Side: client.
+    /// Asks the installed recipe viewer to show `lookup` for `target`: the recipes that make
+    /// it, its uses, or what a key does over it. Queued, and told to mods as `recipe_lookup`
+    /// at the start of the next frame, until one answers. Nothing happens with no viewer
+    /// (`recipe_viewer_installed`).
+    #[access(WorldOnly)]
+    fn show_recipes(&mut self, target: RecipeViewerStack, lookup: RecipeLookup);
+    /// Side: client.
+    /// Whether a recipe viewer is installed: a turned-on mod that listens to `recipe_lookup`.
+    /// A mod with pages of its own for players with no viewer shows them only while this is
+    /// false.
+    #[access(WorldOnly)]
+    fn recipe_viewer_installed(&self) -> bool;
 }
 /// The handles' reads of the `recipes` area, implemented by the game and reached through [`Backend`].
 // hidden: a handle's backend, reached through `Backend`; mods call the handle, never this trait

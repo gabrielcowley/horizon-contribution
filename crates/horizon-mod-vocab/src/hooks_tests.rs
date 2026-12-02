@@ -953,3 +953,64 @@ fn set_spawn_limit_changes_one_category_and_refuses_misc() {
         }
     );
 }
+
+/// A lookup goes to mods in dispatch order and ends at the first viewer that answers; a mod
+/// that listens counts as an installed viewer.
+#[test]
+fn recipe_lookup_ends_at_the_first_viewer_that_answers() {
+    use std::sync::Mutex;
+    struct Viewer(
+        &'static str,
+        bool,
+        Arc<Mutex<Vec<(&'static str, RecipeLookup)>>>,
+    );
+    #[mod_api::__subscriptions]
+    impl Hooks for Viewer {
+        fn recipe_lookup(&self, _: &mut dyn ClientHost, event: &mut RecipeLookupEvent<'_>) -> Flow {
+            self.2.lock().unwrap().push((self.0, event.lookup.clone()));
+            if self.1 { Flow::Cancel } else { Flow::Continue }
+        }
+    }
+    struct Bystander;
+    #[mod_api::__subscriptions]
+    impl Hooks for Bystander {}
+    let target = RecipeViewerStack::Fluid(FluidStack::new(FluidKey(0), 250));
+    let mut handled = false;
+    testing::with_dispatch(
+        vec![ModEntry::new("bystander", Box::new(Bystander))].into(),
+        || {
+            assert!(!__private::enabled_listened(HookId::RecipeLookup));
+            dispatch_recipe_lookup(
+                &mut FakeHost::new(),
+                &target,
+                &RecipeLookup::Uses,
+                &mut handled,
+            );
+        },
+    );
+    assert!(!handled, "with no viewer nothing answers");
+
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let viewers = vec![
+        ModEntry::new("passes", Box::new(Viewer("passes", false, heard.clone()))),
+        ModEntry::new("answers", Box::new(Viewer("answers", true, heard.clone()))),
+        ModEntry::new("later", Box::new(Viewer("later", true, heard.clone()))),
+    ];
+    testing::with_dispatch(viewers.into(), || {
+        assert!(__private::enabled_listened(HookId::RecipeLookup));
+        dispatch_recipe_lookup(
+            &mut FakeHost::new(),
+            &target,
+            &RecipeLookup::Uses,
+            &mut handled,
+        );
+    });
+    assert!(handled);
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [
+            ("passes", RecipeLookup::Uses),
+            ("answers", RecipeLookup::Uses)
+        ]
+    );
+}

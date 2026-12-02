@@ -1712,6 +1712,9 @@ struct Game<'a> {
     recipe_tables: native_recipes::RecipeTables,
     /// The item panel beside container screens (`game/modding/native_panel.rs`).
     panel: native_panel::Panel,
+    /// Mods' recipe categories for a recipe viewer, and queued lookups
+    /// (`game/modding/native_recipe_viewer.rs`).
+    recipe_viewer: native_recipe_viewer::RecipeViewer,
     /// Horizon's own shader pack, while one is picked (`game/modding/native_shaders.rs`).
     native_shaders: native_shaders::NativeShaders,
     /// Native client mods' claimed items, unpolled events and key mappings (game/modding/native_claimed_items.rs).
@@ -11557,6 +11560,7 @@ impl<'a> Game<'a> {
             mod_jobs: Default::default(),
             recipe_tables: Default::default(),
             panel: Default::default(),
+            recipe_viewer: Default::default(),
             native_shaders: Default::default(),
             native_input: Default::default(),
             native_lifecycle: Default::default(),

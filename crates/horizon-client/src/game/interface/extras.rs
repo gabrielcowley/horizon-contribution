@@ -96,6 +96,7 @@ impl Game<'_> {
         self.apply_mod_particle_clear();
         self.pvp_frame();
         self.recipes_received_now();
+        self.recipe_lookups_now();
     }
     /// The frame counter for mods: fps, min, 1% low.
     pub(super) fn frame_reading(&self) -> (u32, u32, u32) {

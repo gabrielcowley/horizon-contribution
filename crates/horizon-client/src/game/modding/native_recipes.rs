@@ -575,6 +575,7 @@ impl Game<'_> {
         self.recipe_tables.incoming.clear();
         self.recipe_tables.received = None;
         self.recipe_tables.tables = None;
+        self.recipe_viewer.bump();
         self.forget_book();
     }
     /// `native_recipes_received` for the types that came, once the window
@@ -584,6 +585,7 @@ impl Game<'_> {
         if self.player.is_some()
             && let Some(types) = self.recipe_tables.received.take()
         {
+            self.recipe_viewer.bump();
             self.native_recipes_received(&types);
             self.build_screen();
         }
