@@ -31,7 +31,9 @@ handling.
 `panel_recipes(mod_id, title, tabs, tab, views)` shows a page of recipes in the panel's place, under
 `title` and a back button, with a row of `tabs` (each an item icon; `tab` is the selected one). The
 game lays out each `RecipeView` with its own slots, arrow, flame, fluid wells and action button, and
-pages the recipes to the panel's height. Build a view with `RecipeView::new(layout, slots, results)`,
+pages the recipes to the panel's height. The page arrows and counter sit at the panel's foot, over the
+search box, where the game's toasts never cover them. When a recipe's results don't fit beside its arrow
+in one row, they wrap into rows under it, and a note longer than the panel wraps onto more lines. Build a view with `RecipeView::new(layout, slots, results)`,
 then set `width` and `height` for a `Grid`, a `note` (a cooking time) or an `action` (a viewer's
 "+": `Some(true)` enabled, `Some(false)` greyed). Each slot and result cycles through its stacks, one
 a second. At most 256 recipes and 16 tabs are shown; an empty list of views shows the items again.

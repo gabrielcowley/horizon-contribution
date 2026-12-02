@@ -209,6 +209,10 @@ pub(super) struct Layout {
     /// The page row's left edge and width: the grid's, or JEI's least 80
     /// pixels flush right when the grid is narrower (the classic look).
     nav: (f32, f32),
+    /// A mod's recipe pages turn at the panel's foot, clear of the toasts
+    /// at the screen's top right; Horizon's Recipes viewer keeps its arrows
+    /// in the top row, as the item pages do.
+    recipe_arrows_at_foot: bool,
 }
 impl Layout {
     fn browser_arrow_rects(&self, square: bool) -> [[f32; 4]; 2] {
@@ -241,7 +245,30 @@ impl Layout {
             (self.grid.0 + self.width() - 12.0, self.arrows_y),
         ]
     }
+    /// A recipe page's arrows, backward then forward: right over the search
+    /// box, where no toast reaches, or the top row's for the Recipes viewer.
+    pub(super) fn recipe_arrows(&self) -> [(f32, f32); 2] {
+        let mut arrows = self.arrows();
+        if self.recipe_arrows_at_foot {
+            for arrow in &mut arrows {
+                arrow.1 = self.search[1] - 4.0 - ARROW.1;
+            }
+        }
+        arrows
+    }
+    /// Where a recipe page's recipes end: over the search box, or over the
+    /// arrows at the foot when the recipes have pages to turn.
+    pub(super) fn recipes_foot(&self, paged: bool) -> f32 {
+        if paged && self.recipe_arrows_at_foot {
+            self.recipe_arrows()[0].1 - 2.0
+        } else {
+            self.search[1] - 4.0
+        }
+    }
 }
+
+/// A page arrow's size (`recipe_book/page_forward`).
+pub(super) const ARROW: (f32, f32) = (12.0, 17.0);
 
 /// The classic look's parts (`PanelStyle::Classic`, JEI 1.12's
 /// `IngredientListOverlay`): the items from 2 pixels right of `window` (or of
@@ -320,6 +347,70 @@ fn classic_layout(
         settings: Some(settings),
         classic: true,
         nav: (list_x, list_width),
+        recipe_arrows_at_foot: true,
+    })
+}
+
+/// The panel's parts right of a window ending at `window_right`, on a
+/// `screen` (width, height) whose drawing area is `batch_height` tall: the
+/// items or recipes from the top row of page arrows down to the search box
+/// at the foot, or Horizon's Recipes viewer's (`recipes`), flush right with
+/// its settings button. None without room for two columns or a row.
+pub(super) fn side_layout(
+    screen: [f32; 2],
+    batch_height: f32,
+    window_right: f32,
+    recipes: bool,
+) -> Option<Layout> {
+    let [width, height] = screen;
+    let left = window_right + MARGIN;
+    let right = width - if recipes { 6.0 } else { MARGIN };
+    let columns = (((right - left) / SLOT).floor().max(0.0) as usize).min(if recipes {
+        9
+    } else {
+        COLUMNS.0
+    });
+    if columns < COLUMNS.1 {
+        return None;
+    }
+    let grid_width = columns as f32 * SLOT;
+    let x = if recipes {
+        right - grid_width
+    } else {
+        (left + (right - left - grid_width) / 2.0).floor()
+    };
+    let arrows_y = if recipes { 6.0 } else { MARGIN };
+    let top = arrows_y + if recipes { 22.0 } else { 21.0 };
+    let mut search = if recipes {
+        [x, height - 26.0, grid_width, 20.0]
+    } else {
+        [x, batch_height - MARGIN - 16.0, grid_width, 16.0]
+    };
+    let settings = recipes.then(|| {
+        search[2] -= RECIPES_SETTINGS_WIDTH;
+        [
+            search[0] + search[2],
+            search[1],
+            RECIPES_SETTINGS_WIDTH,
+            search[3],
+        ]
+    });
+    let rows = ((search[1] - 4.0 - top) / SLOT).floor().max(0.0) as usize;
+    (rows > 0).then_some(Layout {
+        area: if recipes {
+            [x, 0.0, right - x, batch_height]
+        } else {
+            [left, 0.0, right - left, batch_height]
+        },
+        grid: (x, top),
+        columns,
+        rows: if recipes { rows.min(16) } else { rows },
+        arrows_y,
+        search,
+        settings,
+        classic: false,
+        nav: (x, grid_width),
+        recipe_arrows_at_foot: !recipes,
     })
 }
 
@@ -404,9 +495,10 @@ impl Game<'_> {
             self.panel.stacks = stacks;
             // The same title again (the mod updating its buttons) keeps the page.
             let old = self.panel.recipes.take();
+            let font = &self.gui.atlas.font;
             self.panel.recipes = shown
                 .as_ref()
-                .map(|shown| super::native_panel_recipes::Pages::new(items, shown, old));
+                .map(|shown| super::native_panel_recipes::Pages::new(items, font, shown, old));
             self.panel.of = Some(of.clone());
         }
         Some(of.0)
@@ -446,63 +538,16 @@ impl Game<'_> {
             let screen = [batch.width, batch.height];
             return classic_layout(screen, window, f32::from(window_width), centred);
         }
-        let left = window_right + MARGIN;
-        let (width, height) = self.renderer.as_ref().filter(|_| recipes).map_or(
-            (batch.width, batch.height),
+        let screen = self.renderer.as_ref().filter(|_| recipes).map_or(
+            [batch.width, batch.height],
             |renderer| {
-                (
+                [
                     (renderer.config.width as f32 / batch.scale).floor(),
                     (renderer.config.height as f32 / batch.scale).floor(),
-                )
+                ]
             },
         );
-        let right = width - if recipes { 6.0 } else { MARGIN };
-        let columns = (((right - left) / SLOT).floor().max(0.0) as usize).min(if recipes {
-            9
-        } else {
-            COLUMNS.0
-        });
-        if columns < COLUMNS.1 {
-            return None;
-        }
-        let grid_width = columns as f32 * SLOT;
-        let x = if recipes {
-            right - grid_width
-        } else {
-            (left + (right - left - grid_width) / 2.0).floor()
-        };
-        let arrows_y = if recipes { 6.0 } else { MARGIN };
-        let top = arrows_y + if recipes { 22.0 } else { 21.0 };
-        let mut search = if recipes {
-            [x, height - 26.0, grid_width, 20.0]
-        } else {
-            [x, batch.height - MARGIN - 16.0, grid_width, 16.0]
-        };
-        let settings = recipes.then(|| {
-            search[2] -= RECIPES_SETTINGS_WIDTH;
-            [
-                search[0] + search[2],
-                search[1],
-                RECIPES_SETTINGS_WIDTH,
-                search[3],
-            ]
-        });
-        let rows = ((search[1] - 4.0 - top) / SLOT).floor().max(0.0) as usize;
-        (rows > 0).then_some(Layout {
-            area: if recipes {
-                [x, 0.0, right - x, batch.height]
-            } else {
-                [left, 0.0, right - left, batch.height]
-            },
-            grid: (x, top),
-            columns,
-            rows: if recipes { rows.min(16) } else { rows },
-            arrows_y,
-            search,
-            settings,
-            classic: false,
-            nav: (x, grid_width),
-        })
+        side_layout(screen, batch.height, window_right, recipes)
     }
     fn browser_pages(&self, layout: &Layout) -> usize {
         self.panel.stacks.len().div_ceil(layout.per_page()).max(1)

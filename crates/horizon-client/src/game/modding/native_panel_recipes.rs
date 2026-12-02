@@ -9,7 +9,7 @@ use super::{
         NativeRecipeLayout as BrowserLayout, NativeRecipeResult as BrowserResult,
         NativeRecipeView as BrowserRecipe, PanelEvent as BrowserEvent,
     },
-    native_panel::{Layout, Owner, browser_stack, inside},
+    native_panel::{ARROW, Layout, Owner, browser_stack, inside},
 };
 use horizon_client::{
     hud::{HudBatch, rgba},
@@ -33,6 +33,8 @@ const FLUID_TEXT: f32 = 10.0;
 /// text ("99.5%") is 26 px.
 const CHANCE_TEXT: f32 = 9.0;
 const CHANCE_STEP: f32 = 26.0;
+/// A line of a recipe's note.
+const NOTE_LINE: f32 = 10.0;
 
 /// Recipes a page may show, slots in one, stacks a slot cycles, and tabs.
 const RECIPES: usize = 256;
@@ -110,7 +112,31 @@ pub(super) struct Shown {
     fluid_inputs: Vec<Well>,
     fluid_outputs: Vec<Well>,
     note: String,
+    /// The width of each of the note's characters, measured once.
+    note_widths: Vec<f32>,
     action: Option<bool>,
+}
+
+/// Where a recipe's results sit: from `first`, `per_row` to a row `step`
+/// apart, rows `row` apart, each row with `lines` lines of chances under it;
+/// when `staggered`, every other chance is a line lower.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ResultRows {
+    first: (f32, f32),
+    step: f32,
+    per_row: usize,
+    row: f32,
+    lines: f32,
+    staggered: bool,
+}
+impl ResultRows {
+    /// Result `j`'s place from the recipe's corner.
+    fn at(&self, j: usize) -> (f32, f32) {
+        (
+            self.first.0 + (j % self.per_row) as f32 * self.step,
+            self.first.1 + (j / self.per_row) as f32 * self.row,
+        )
+    }
 }
 
 /// The recipes a panel shows, and its page.
@@ -127,6 +153,7 @@ pub(super) struct Pages {
 impl Pages {
     pub(super) fn new(
         items: &horizon_client::items::Items,
+        font: &horizon_client::font::Font,
         shown: &RecipePage,
         old: Option<Pages>,
     ) -> Self {
@@ -156,6 +183,11 @@ impl Pages {
                     fluid_inputs: r.fluid_inputs.iter().map(Well::new).collect(),
                     fluid_outputs: r.fluid_outputs.iter().map(Well::new).collect(),
                     note: r.note.clone(),
+                    note_widths: r
+                        .note
+                        .chars()
+                        .map(|c| font.width(c.encode_utf8(&mut [0; 4])))
+                        .collect(),
                     action: r.action,
                 }
             })
@@ -200,31 +232,73 @@ impl Shown {
         }
     }
     /// The height of its slots, arrow and button, `room` wide; a chance is
-    /// written under its result, so the results' row has room for it.
+    /// written under its result, so the results' rows have room for it.
     fn block(&self, room: f32) -> f32 {
         let h = self.inputs().0.1;
         let (_, _, action) = self.places(room);
-        let lines = self.result_step(room).1;
-        let h = h.max(((h - SLOT) / 2.0).floor() + SLOT + lines * CHANCE_TEXT);
+        let results = self.results(room);
+        let rows = self.chances.len().div_ceil(results.per_row).max(1);
+        let bottom = results.first.1
+            + (rows - 1) as f32 * results.row
+            + SLOT
+            + results.lines * CHANCE_TEXT;
+        let h = h.max(bottom);
         match self.action {
             Some(_) => h.max(action.1 + 12.0),
             None => h,
         }
     }
-    /// The step between results and the lines of chances under them, `room`
-    /// wide: with a chance they step wide enough for its text when that fits,
-    /// else slot to slot with every other chance a line lower, so two never
-    /// touch.
-    fn result_step(&self, room: f32) -> (f32, f32) {
+    /// Where the results sit, `room` wide. In a row beside the arrow, a
+    /// step wide enough for a chance's text when one has a chance and that
+    /// fits, else slot to slot with every other chance a line lower, so two
+    /// never touch. When the row doesn't fit, they wrap into rows under it,
+    /// a chance's step apart; and when not even one fits beside the arrow,
+    /// the rows start under the inputs.
+    fn results(&self, room: f32) -> ResultRows {
         let n = self.chances.len();
-        if !self.chances.iter().any(Option::is_some) {
-            return (SLOT, 0.0);
+        let ((w, h), _) = self.inputs();
+        let chances = self.chances.iter().any(Option::is_some);
+        let beside = (w + 32.0, ((h - SLOT) / 2.0).floor());
+        let fits = |x: f32, step: f32| x + n.saturating_sub(1) as f32 * step + SLOT <= room;
+        let row = |step: f32, lines: f32, staggered: bool| ResultRows {
+            first: beside,
+            step,
+            per_row: n.max(1),
+            row: SLOT + lines * CHANCE_TEXT,
+            lines,
+            staggered,
+        };
+        if !chances && fits(beside.0, SLOT) {
+            return row(SLOT, 0.0, false);
         }
-        let first = self.inputs().0.0 + 32.0;
-        if first + n.saturating_sub(1) as f32 * CHANCE_STEP + SLOT <= room {
+        if chances && fits(beside.0, CHANCE_STEP) {
+            return row(CHANCE_STEP, 1.0, false);
+        }
+        if chances && fits(beside.0, SLOT) {
+            return if n > 1 {
+                row(SLOT, 2.0, true)
+            } else {
+                row(SLOT, 1.0, false)
+            };
+        }
+        let (step, lines) = if chances {
             (CHANCE_STEP, 1.0)
         } else {
-            (SLOT, if n > 1 { 2.0 } else { 1.0 })
+            (SLOT, 0.0)
+        };
+        let first = if beside.0 + SLOT <= room {
+            beside
+        } else {
+            (0.0, h + 2.0)
+        };
+        let per_row = ((room - first.0 - SLOT) / step).floor().max(0.0) as usize + 1;
+        ResultRows {
+            first,
+            step,
+            per_row: per_row.min(n.max(1)),
+            row: SLOT + lines * CHANCE_TEXT,
+            lines,
+            staggered: false,
         }
     }
     /// The fluid wells' places from the recipe's corner, `room` wide: the
@@ -253,35 +327,66 @@ impl Shown {
         };
         (inputs, outputs, used)
     }
+    /// The note's lines, `room` wide: broken at the last space that fits,
+    /// or mid-word when none does, as vanilla's `StringSplitter.splitLines`.
+    fn note_lines(&self, room: f32) -> Vec<String> {
+        let chars: Vec<(char, f32)> = self.note.chars().zip(self.note_widths.iter().copied()).collect();
+        let mut lines = Vec::new();
+        let mut start = 0;
+        while start < chars.len() {
+            let (mut width, mut end, mut next, mut space) = (0.0, chars.len(), chars.len(), None);
+            for (i, &(c, w)) in chars.iter().enumerate().skip(start) {
+                if c == '\n' {
+                    (end, next) = (i, i + 1);
+                    break;
+                }
+                if c == ' ' {
+                    space = Some(i);
+                }
+                width += w;
+                if width > room {
+                    (end, next) = match space {
+                        Some(s) if s > start => (s, s + 1),
+                        _ => (i.max(start + 1), i.max(start + 1)),
+                    };
+                    break;
+                }
+            }
+            lines.push(chars[start..end].iter().map(|&(c, _)| c).collect());
+            start = next;
+        }
+        lines
+    }
     fn height(&self, room: f32) -> f32 {
-        let note = if self.note.is_empty() { 0.0 } else { 11.0 };
+        let lines = self.note_lines(room).len();
+        let note = if lines == 0 {
+            0.0
+        } else {
+            1.0 + lines as f32 * NOTE_LINE
+        };
         self.block(room) + self.fluid_places(room).2 + note + GAP
     }
-    /// Every slot's place from the recipe's corner (the results last, in a
-    /// row), the arrow's and the action button's: beside the last result, or
-    /// under it when the panel is `room` wide and that doesn't fit.
+    /// Every slot's place from the recipe's corner (the results last, in
+    /// their rows), the arrow's and the action button's: beside the last
+    /// result, or under it when the panel is `room` wide and that doesn't fit.
     fn places(&self, room: f32) -> (Vec<(f32, f32)>, (f32, f32), (f32, f32)) {
         let ((w, h), mut at) = self.inputs();
         // The mod's slots beyond the layout's are not shown.
         let inputs = self.slots.len() - self.chances.len();
         at.truncate(inputs);
         let arrow = (w + 4.0, ((h - 16.0) / 2.0).floor());
-        let first = (w + 32.0, ((h - SLOT) / 2.0).floor());
-        let (step, lines) = self.result_step(room);
-        let result = (
-            first.0 + self.chances.len().saturating_sub(1) as f32 * step,
-            first.1,
-        );
-        let action = if result.0 + SLOT + 16.0 <= room {
-            (result.0 + SLOT + 4.0, ((h - 12.0) / 2.0).floor())
+        let results = self.results(room);
+        let last = results.at(self.chances.len().saturating_sub(1));
+        let action = if last.0 + SLOT + 16.0 <= room {
+            (last.0 + SLOT + 4.0, last.1 + 3.0)
         } else {
             // Under the result, past the lines its chance is written on.
-            (result.0 + 3.0, result.1 + SLOT + lines * CHANCE_TEXT + 2.0)
+            (last.0 + 3.0, last.1 + SLOT + results.lines * CHANCE_TEXT + 2.0)
         };
         while at.len() < inputs {
             at.push((f32::NAN, f32::NAN));
         }
-        at.extend((0..self.chances.len()).map(|j| (first.0 + j as f32 * step, first.1)));
+        at.extend((0..self.chances.len()).map(|j| results.at(j)));
         (at, arrow, action)
     }
 }
@@ -361,20 +466,29 @@ fn recipes_top(pages: &Pages, layout: &Layout) -> f32 {
 
 impl Game<'_> {
     /// The first recipe of each page, filling the panel from the tabs to
-    /// the search box.
+    /// the search box, or to the page arrows over it when they don't all fit
+    /// on one page.
     fn recipe_pages(pages: &Pages, layout: &Layout) -> Vec<usize> {
-        let room = layout.search[1] - 4.0 - recipes_top(pages, layout);
-        let mut starts = vec![0];
-        let mut used = 0.0;
-        for (i, r) in pages.recipes.iter().enumerate() {
-            let h = r.height(layout.width());
-            if used > 0.0 && used + h > room {
-                starts.push(i);
-                used = 0.0;
+        let fill = |foot: f32| {
+            let room = foot - recipes_top(pages, layout);
+            let mut starts = vec![0];
+            let mut used = 0.0;
+            for (i, r) in pages.recipes.iter().enumerate() {
+                let h = r.height(layout.width());
+                if used > 0.0 && used + h > room {
+                    starts.push(i);
+                    used = 0.0;
+                }
+                used += h;
             }
-            used += h;
+            starts
+        };
+        let starts = fill(layout.recipes_foot(false));
+        if starts.len() > 1 {
+            fill(layout.recipes_foot(true))
+        } else {
+            starts
         }
-        starts
     }
     /// The recipes on the open page, each with its corner.
     fn recipes_shown(&self, layout: &Layout) -> Vec<(usize, (f32, f32))> {
@@ -511,7 +625,7 @@ impl Game<'_> {
             let visible = [page > 0, page + 1 < pages_n];
             let atlas = &self.gui.atlas;
             for (((x, y), name), (label, visible)) in layout
-                .arrows()
+                .recipe_arrows()
                 .into_iter()
                 .zip(["page_backward", "page_forward"])
                 .zip(labels.iter().zip(visible))
@@ -519,7 +633,7 @@ impl Game<'_> {
                 if !visible {
                     continue;
                 }
-                let suffix = if inside(cursor, [x, y, 12.0, 17.0]) {
+                let suffix = if inside(cursor, [x, y, ARROW.0, ARROW.1]) {
                     "_highlighted"
                 } else {
                     ""
@@ -530,12 +644,13 @@ impl Game<'_> {
                     x,
                     y,
                 );
-                horizon_client::widgets::record(label, [x, y, 12.0, 17.0], true);
+                horizon_client::widgets::record(label, [x, y, ARROW.0, ARROW.1], true);
             }
             let text = format!("{}/{pages_n}", page + 1);
             let w = HudBatch::text_width(atlas, &text);
             let x = (layout.grid.0 + (layout.width() - w) / 2.0).floor();
-            batch.text(atlas, &text, x, layout.arrows_y + 5.0, u32::MAX, true);
+            let y = layout.recipe_arrows()[0].1 + 5.0;
+            batch.text(atlas, &text, x, y, u32::MAX, true);
         }
         for (i, (x, y)) in self.recipes_shown(layout) {
             let Some(r) = self.panel.recipes.as_ref().map(|p| &p.recipes[i]) else {
@@ -545,7 +660,8 @@ impl Game<'_> {
             let h = r.block(layout.width());
             let (cooking, button) = (r.layout == BrowserLayout::Cooking, r.action);
             let inputs = r.slots.len() - r.chances.len();
-            let staggered = r.result_step(layout.width()).1 > 1.0;
+            let staggered = r.results(layout.width()).staggered;
+            let note = r.note_lines(layout.width());
             let (wells_in, wells_out, wells_h) = r.fluid_places(layout.width());
             let atlas = &self.gui.atlas;
             for &(sx, sy) in at.iter().filter(|p| p.0.is_finite()) {
@@ -592,12 +708,12 @@ impl Game<'_> {
                 batch.text(atlas, "+", rect[0] + 3.0, rect[1] + 2.0, color, true);
                 horizon_client::widgets::record(&format!("+ {i}"), rect, enabled);
             }
-            if !r.note.is_empty() {
+            for (n, line) in note.iter().enumerate() {
                 batch.text(
                     atlas,
-                    &r.note,
+                    line,
                     x,
-                    y + h + wells_h + 2.0,
+                    y + h + wells_h + 2.0 + n as f32 * NOTE_LINE,
                     rgba(224, 224, 224, 255),
                     true,
                 );
@@ -761,10 +877,11 @@ impl Game<'_> {
         let cursor = self.cursor;
         let starts = Self::recipe_pages(pages, layout);
         let page = pages.page.min(starts.len() - 1);
-        let [back_arrow, forward] = layout.arrows();
-        let turn = if page > 0 && inside(cursor, [back_arrow.0, back_arrow.1, 12.0, 17.0]) {
+        let [back_arrow, forward] = layout.recipe_arrows();
+        let turn = if page > 0 && inside(cursor, [back_arrow.0, back_arrow.1, ARROW.0, ARROW.1]) {
             Some(page - 1)
-        } else if page + 1 < starts.len() && inside(cursor, [forward.0, forward.1, 12.0, 17.0]) {
+        } else if page + 1 < starts.len() && inside(cursor, [forward.0, forward.1, ARROW.0, ARROW.1])
+        {
             Some(page + 1)
         } else {
             None
@@ -843,6 +960,7 @@ mod tests {
             fluid_inputs: Vec::new(),
             fluid_outputs: Vec::new(),
             note: String::new(),
+            note_widths: Vec::new(),
             action: None,
         };
         let (at, _, action) = shown.places(200.0);
@@ -877,6 +995,7 @@ mod tests {
             fluid_inputs: Vec::new(),
             fluid_outputs: Vec::new(),
             note: String::new(),
+            note_widths: Vec::new(),
             action: None,
         };
         let (at, _, _) = shown.places(200.0);
@@ -898,6 +1017,7 @@ mod tests {
             fluid_inputs: vec![fluid(1000); 3],
             fluid_outputs: vec![fluid(250)],
             note: String::new(),
+            note_widths: Vec::new(),
             action: None,
         };
         let block = shown.block(200.0);
@@ -929,6 +1049,7 @@ mod tests {
             fluid_inputs: Vec::new(),
             fluid_outputs: Vec::new(),
             note: String::new(),
+            note_widths: Vec::new(),
             action: Some(true),
         };
         let (at, _, action) = shown.places(72.0);
@@ -982,14 +1103,205 @@ mod tests {
             fluid_inputs: Vec::new(),
             fluid_outputs: Vec::new(),
             note: String::new(),
+            note_widths: Vec::new(),
             action: Some(true),
         };
-        assert_eq!(shown.result_step(100.0), (SLOT, 2.0));
+        let narrow = shown.results(100.0);
+        assert_eq!((narrow.step, narrow.lines, narrow.staggered), (SLOT, 2.0, true));
         let (at, _, action) = shown.places(100.0);
         assert_eq!(at[2].0 - at[1].0, SLOT);
         assert!(action.1 >= at[3].1 + SLOT + 2.0 * CHANCE_TEXT);
         assert!(shown.block(100.0) >= at[3].1 + SLOT + 2.0 * CHANCE_TEXT);
-        assert_eq!(shown.result_step(200.0), (CHANCE_STEP, 1.0));
+        let wide = shown.results(200.0);
+        assert_eq!((wide.step, wide.lines, wide.staggered), (CHANCE_STEP, 1.0, false));
+    }
+
+    /// A single input with four results, three with chances, a note and an
+    /// action button: the widest recipe a mod can send on one row.
+    fn four_results() -> Shown {
+        let note = "four results with chances";
+        Shown {
+            layout: BrowserLayout::Single,
+            width: 1,
+            height: 1,
+            slots: vec![Vec::new(); 5],
+            chances: vec![None, Some("50%".into()), Some("12.5%".into()), Some("0.5%".into())],
+            fluid_inputs: Vec::new(),
+            fluid_outputs: Vec::new(),
+            note: note.into(),
+            // The default font's advance for most characters.
+            note_widths: vec![6.0; note.len()],
+            action: Some(false),
+        }
+    }
+
+    /// In a panel narrower than their row (108 pixels, six columns, as at
+    /// 854 by 480), the results wrap into rows under the first, a chance's
+    /// step apart, and nothing they draw passes the panel's right edge.
+    #[test]
+    fn results_wrap_into_rows_in_a_narrow_panel() {
+        let shown = four_results();
+        let room = 6.0 * SLOT;
+        let (at, _, action) = shown.places(room);
+        let results = &at[1..];
+        // Two rows of two, beside the arrow (the input is 18 wide).
+        assert_eq!(results[0], (50.0, 0.0));
+        assert_eq!(results[1], (50.0 + CHANCE_STEP, 0.0));
+        assert_eq!(results[2], (50.0, SLOT + CHANCE_TEXT));
+        assert_eq!(results[3], (50.0 + CHANCE_STEP, SLOT + CHANCE_TEXT));
+        // "12.5%" is the widest here, 26 pixels, centred under its slot.
+        for &(x, _) in results {
+            assert!(x + SLOT / 2.0 + 13.0 <= room, "{x} in {room}");
+        }
+        // The action button goes under the last result, past its chance.
+        assert!(action.0 + 12.0 <= room);
+        assert!(action.1 >= results[3].1 + SLOT + CHANCE_TEXT);
+        assert!(shown.block(room) >= action.1 + 12.0);
+        // With room for the row, it stays one row, as before.
+        let wide = shown.places(250.0).0;
+        assert!(wide[1..].iter().all(|p| p.1 == 0.0));
+    }
+
+    /// When not even one result fits beside the arrow, the results start
+    /// under the inputs, and the block grows to hold them.
+    #[test]
+    fn results_go_under_the_inputs_when_none_fit_beside_them() {
+        let shown = Shown {
+            layout: BrowserLayout::Smithing,
+            width: 1,
+            height: 1,
+            slots: vec![Vec::new(); 4],
+            chances: vec![None],
+            fluid_inputs: Vec::new(),
+            fluid_outputs: Vec::new(),
+            note: String::new(),
+            note_widths: Vec::new(),
+            action: None,
+        };
+        let room = 4.0 * SLOT;
+        let (at, _, _) = shown.places(room);
+        assert_eq!(at[3], (0.0, SLOT + 2.0));
+        assert_eq!(shown.block(room), 2.0 * SLOT + 2.0);
+    }
+
+    /// A note wider than the panel breaks at its spaces into lines that fit,
+    /// and the recipe's height has room for each.
+    #[test]
+    fn a_long_note_wraps_to_the_panel() {
+        let shown = four_results();
+        let room = 6.0 * SLOT;
+        let lines = shown.note_lines(room);
+        assert_eq!(lines, ["four results with", "chances"]);
+        assert_eq!(shown.note_lines(250.0), ["four results with chances"]);
+        assert_eq!(
+            shown.height(room),
+            shown.block(room) + 1.0 + 2.0 * NOTE_LINE + GAP
+        );
+        // A word longer than the panel is cut mid-word.
+        let word = Shown {
+            note: "abcdefghij".into(),
+            note_widths: vec![6.0; 10],
+            ..four_results()
+        };
+        assert_eq!(word.note_lines(30.0), ["abcde", "fghij"]);
+    }
+
+    /// The Machines tab of the Fork's `panel-recipes-check`: cooking, the
+    /// four results, smithing, brewing and fluid wells.
+    fn machines() -> Pages {
+        let recipe = |layout, slots: usize, chances: usize, wells: (usize, usize)| Shown {
+            layout,
+            width: if layout == BrowserLayout::Grid { 2 } else { 1 },
+            height: 1,
+            slots: vec![Vec::new(); slots + chances],
+            chances: vec![None; chances],
+            fluid_inputs: Vec::new(),
+            fluid_outputs: Vec::new(),
+            note: String::new(),
+            note_widths: Vec::new(),
+            action: None,
+        }
+        .with_wells(wells);
+        Pages {
+            title: "Machines".into(),
+            tabs: Vec::new(),
+            tab: 1,
+            recipes: vec![
+                Shown {
+                    note: "200 ticks".into(),
+                    note_widths: vec![6.0; 9],
+                    action: Some(true),
+                    ..recipe(BrowserLayout::Cooking, 1, 1, (0, 0))
+                },
+                four_results(),
+                recipe(BrowserLayout::Smithing, 3, 1, (0, 0)),
+                recipe(BrowserLayout::Brewing, 2, 1, (0, 0)),
+                recipe(BrowserLayout::Grid, 2, 0, (2, 1)),
+            ],
+            page: 0,
+            since: Instant::now(),
+        }
+    }
+
+    impl Shown {
+        fn with_wells(mut self, (inputs, outputs): (usize, usize)) -> Self {
+            self.fluid_inputs = vec![fluid(250); inputs];
+            self.fluid_outputs = vec![fluid(16000); outputs];
+            self
+        }
+    }
+
+    /// The survival inventory's right edge on a GUI `screen` (176 wide, centred).
+    fn panel_beside_inventory(screen: [f32; 2]) -> Layout {
+        let window_right = ((screen[0] - 176.0) / 2.0).floor() + 176.0;
+        super::super::native_panel::side_layout(screen, screen[1], window_right, false).unwrap()
+    }
+
+    /// At 854 by 480 and 1920 by 1080 (GUI 427 by 240 and 480 by 270), a mod's
+    /// recipe pages turn below the five toast slots at the screen's top,
+    /// every page's recipes end above the arrows, and the panel stays on the
+    /// screen.
+    #[test]
+    fn page_arrows_sit_below_the_toasts() {
+        // Toasts take up to five 32 pixel slots down from the top right, and
+        // a wide system toast reaches further left than the panel, so the
+        // arrows must be below all five.
+        let toasts = 5.0 * 32.0;
+        for screen in [[427.0, 240.0], [480.0, 270.0]] {
+            let layout = panel_beside_inventory(screen);
+            assert!(layout.grid.0 + layout.width() <= screen[0]);
+            for (x, y) in layout.recipe_arrows() {
+                assert!(y >= toasts, "arrow at ({x}, {y}) on {screen:?}");
+                assert!(y + ARROW.1 <= layout.search[1]);
+            }
+            let pages = machines();
+            let starts = Game::recipe_pages(&pages, &layout);
+            assert!(starts.len() > 1, "{screen:?}: {starts:?}");
+            let room = layout.recipes_foot(true) - recipes_top(&pages, &layout);
+            let ends = starts[1..].iter().copied().chain([pages.recipes.len()]);
+            for (start, end) in starts.iter().copied().zip(ends) {
+                let used: f32 = pages.recipes[start..end]
+                    .iter()
+                    .map(|r| r.height(layout.width()))
+                    .sum();
+                assert!(used <= room || end - start == 1, "{screen:?} page {start}: {used} > {room}");
+            }
+        }
+    }
+
+    /// Recipes that fit on one page take the room down to the search box,
+    /// with no arrows; Horizon's Recipes viewer keeps its arrows in the top row.
+    #[test]
+    fn one_page_keeps_the_foot_and_the_viewer_keeps_its_arrows() {
+        let layout = panel_beside_inventory([480.0, 270.0]);
+        assert_eq!(layout.recipes_foot(false), layout.search[1] - 4.0);
+        let mut pages = machines();
+        pages.recipes.truncate(1);
+        assert_eq!(Game::recipe_pages(&pages, &layout), [0]);
+        let viewer =
+            super::super::native_panel::side_layout([480.0, 270.0], 270.0, 328.0, true).unwrap();
+        assert_eq!(viewer.recipe_arrows(), viewer.arrows());
+        assert_eq!(viewer.recipes_foot(true), viewer.search[1] - 4.0);
     }
 
     /// Without a chance the results sit slot to slot, as a crafting result does.
@@ -1004,6 +1316,7 @@ mod tests {
             fluid_inputs: Vec::new(),
             fluid_outputs: Vec::new(),
             note: String::new(),
+            note_widths: Vec::new(),
             action: None,
         };
         let (at, _, _) = shown.places(200.0);
