@@ -1,10 +1,10 @@
 use super::*;
 use mod_api::prelude::RecipesClientHost;
 use mod_api::{
-    ItemStack, PanelStyle, PublishedRecipeCategory, RecipeLookup, RecipeTransferCheck, RecipeView,
-    RecipeViewerCategories, RecipeViewerCategory, RecipeViewerInput, RecipeViewerNote,
-    RecipeViewerOutput, RecipeViewerRecipe, RecipeViewerRefusal, RecipeViewerRole,
-    RecipeViewerStack, RecipeViewerStep, RefusedRecipeCategory, Stack, Text,
+    ItemStack, PanelStyle, RecipeLookup, RecipeTransferCheck, RecipeView, RecipeViewerCategories,
+    RecipeViewerCategory, RecipeViewerInput, RecipeViewerNote, RecipeViewerOutput,
+    RecipeViewerRecipe, RecipeViewerRefusal, RecipeViewerRole, RecipeViewerStack, RecipeViewerStep,
+    Stack, Text,
 };
 use std::cell::RefCell;
 
@@ -79,10 +79,7 @@ fn every_field() -> RecipeViewerCategory {
     );
     recipe.recipe_id = Some("mymod:pressing/stone".into());
     recipe.grid = Some((2, 1));
-    recipe.notes = vec![RecipeViewerNote {
-        text: Text::literal("Heated"),
-        colour: 0xE88300,
-    }];
+    recipe.notes = vec![RecipeViewerNote::new(Text::literal("Heated"), 0xE88300)];
     recipe.steps = vec![RecipeViewerStep::new(
         Text::literal("Pressing"),
         stone(1),
@@ -116,22 +113,18 @@ fn recipe_viewer_categories_and_lookups_cross_the_host_call() {
         unsafe { boundary::serve(id, &mut *cx.borrow_mut(), bytes, &mut out) }.unwrap();
         out.into_bytes()
     })));
-    let list = RecipeViewerCategories {
-        version: 3,
-        categories: vec![PublishedRecipeCategory {
-            mod_id: "mymod".into(),
-            category: every_field(),
-        }]
-        .into(),
-        refused: vec![RefusedRecipeCategory {
-            mod_id: "addon".into(),
-            id: "mymod:pressing".into(),
-            reason: RecipeViewerRefusal::Duplicate {
-                kept: "mymod".into(),
-            },
-        }]
-        .into(),
-    };
+    // The game's own collection makes the published entry and the refused duplicate.
+    let list =
+        RecipeViewerCategories::collect(3, [("mymod", every_field()), ("addon", every_field())]);
+    assert_eq!(
+        (list.categories.len(), list.refused[0].reason.clone()),
+        (
+            1,
+            RecipeViewerRefusal::Duplicate {
+                kept: "mymod".into()
+            }
+        )
+    );
     LIST.set(list.clone());
     assert_eq!(guest::Guest.recipe_viewer_categories(), list);
     assert_eq!(guest::Guest.recipe_viewer_categories_version(), 3);

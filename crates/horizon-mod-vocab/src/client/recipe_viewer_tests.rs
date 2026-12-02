@@ -161,22 +161,10 @@ fn the_first_of_two_categories_with_one_id_wins_and_refusals_are_kept_beside_the
     let mut over = category("viewer:big", empty());
     over.icon.clear();
     let given = vec![
-        Answered {
-            answer: category("create:milling", empty()),
-            mod_id: "create",
-        },
-        Answered {
-            answer: category("create:milling", empty()),
-            mod_id: "addon",
-        },
-        Answered {
-            answer: over,
-            mod_id: "addon",
-        },
-        Answered {
-            answer: category("addon:grinding", empty()),
-            mod_id: "addon",
-        },
+        ("create", category("create:milling", empty())),
+        ("addon", category("create:milling", empty())),
+        ("addon", over),
+        ("addon", category("addon:grinding", empty())),
     ];
     let list = RecipeViewerCategories::collect(7, given);
     assert_eq!(list.version, 7);

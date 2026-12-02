@@ -1,7 +1,7 @@
 //! Recipe categories a mod gives whatever recipe viewer is installed, and lookups a mod asks of
 //! it (`recipe_viewer_categories`, `recipe_lookup`, `RecipesClientHost::recipe_viewer_categories`
 //! and `show_recipes`). The game draws none of it: a viewer mod does.
-use crate::{Answered, FluidStack, ItemStack, Text};
+use crate::{FluidStack, ItemStack, Text};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -274,13 +274,20 @@ impl RecipeViewerOutput {
 
 /// A line shown with a recipe.
 #[derive(Clone, Debug, PartialEq)]
-// exhaustive: a mod builds it with a literal
+#[non_exhaustive]
 #[derive(horizon_mod_api_macros::Wire)]
 pub struct RecipeViewerNote {
     /// The line.
     pub text: Text,
     /// Its colour, `0xRRGGBB`.
     pub colour: u32,
+}
+
+impl RecipeViewerNote {
+    /// The line `text` in colour `0xRRGGBB`.
+    pub fn new(text: Text, colour: u32) -> Self {
+        Self { text, colour }
+    }
 }
 
 /// One step of a recipe made in several steps (sequenced assembly).
@@ -392,7 +399,7 @@ pub enum RecipeViewerPart {
 
 /// A category as a viewer reads it, with the mod that gave it.
 #[derive(Clone, Debug, PartialEq)]
-// exhaustive: the game builds it with a literal; mods only read it
+#[non_exhaustive]
 #[derive(horizon_mod_api_macros::Wire)]
 pub struct PublishedRecipeCategory {
     /// The `[mod] id` of the mod that gave it.
@@ -403,7 +410,7 @@ pub struct PublishedRecipeCategory {
 
 /// A category the game refused, and why.
 #[derive(Clone, Debug, PartialEq)]
-// exhaustive: the game builds it with a literal; mods only read it
+#[non_exhaustive]
 #[derive(horizon_mod_api_macros::Wire)]
 pub struct RefusedRecipeCategory {
     /// The `[mod] id` of the mod that gave it.
@@ -430,15 +437,19 @@ pub struct RecipeViewerCategories {
 }
 
 impl RecipeViewerCategories {
-    /// The list `version` of what the mods gave (`recipe_viewer_categories`): each category
+    /// The list `version` of what the mods gave (`recipe_viewer_categories`), each category with
+    /// the mod that gave it: each category
     /// checked, a duplicate id refused in favour of the first, refusals kept beside the list.
     // hidden: the game builds the read from its dispatch; mods only read it
     #[doc(hidden)]
-    pub fn collect(version: u64, given: Vec<Answered<RecipeViewerCategory>>) -> Self {
-        let mut categories = Vec::with_capacity(given.len());
+    pub fn collect<'a>(
+        version: u64,
+        given: impl IntoIterator<Item = (&'a str, RecipeViewerCategory)>,
+    ) -> Self {
+        let mut categories = Vec::new();
         let mut refused = Vec::new();
         let mut seen: HashSet<String> = HashSet::new();
-        for Answered { answer, mod_id } in given {
+        for (mod_id, answer) in given {
             let checked = answer.check().and_then(|()| {
                 if seen.contains(&answer.id) {
                     let kept = categories

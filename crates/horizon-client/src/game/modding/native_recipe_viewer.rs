@@ -32,6 +32,7 @@ impl RecipeViewer {
         &mut self,
         given: Vec<Answered<RecipeViewerCategory>>,
     ) -> RecipeViewerCategories {
+        let given = given.into_iter().map(|given| (given.mod_id, given.answer));
         let list = RecipeViewerCategories::collect(self.version, given);
         self.kept = Some(list.clone());
         list
