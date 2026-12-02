@@ -1,4 +1,6 @@
-use mod_api::{BlockMetadata, BlockState, LevelHost, LevelSide, OnBlockStateChangeEvent};
+use mod_api::{
+    BlockMetadata, BlockState, BlockUpdateAction, LevelHost, LevelSide, OnBlockStateChangeEvent,
+};
 use std::cell::RefCell;
 
 pub struct World {
@@ -51,7 +53,11 @@ impl World {
             read: RefCell::new(Vec::new()),
         }
     }
-    pub fn event(&self, predicted: bool) -> OnBlockStateChangeEvent {
+    pub fn event<'a>(
+        &self,
+        predicted: bool,
+        actions: &'a mut Vec<BlockUpdateAction>,
+    ) -> OnBlockStateChangeEvent<'a> {
         OnBlockStateChangeEvent {
             dimension: mod_api::LevelDimension::Overworld,
             pos: mod_api::BlockPos::new(1, 64, 1),
@@ -59,23 +65,32 @@ impl World {
             old: self.stone,
             new: self.air,
             predicted,
+            actions,
         }
     }
     pub fn check(&self, part: &dyn mod_api::BlockPart) {
         self.read.borrow_mut().clear();
-        part.on_block_state_change(LevelSide::Client(self), &mut self.event(true));
-        part.on_block_state_change(LevelSide::Client(self), &mut self.event(false));
+        let mut actions = Vec::new();
+        part.on_block_state_change(LevelSide::Client(self), &mut self.event(true, &mut actions));
+        part.on_block_state_change(
+            LevelSide::Client(self),
+            &mut self.event(false, &mut actions),
+        );
         assert_eq!(*self.read.borrow(), [[1, 64, 1], [0, 64, 1]]);
     }
     pub fn dispatch(&self, predicted: bool) {
+        let mut actions = Vec::new();
         mod_api::dispatch_on_block_state_change(
             LevelSide::Client(self),
-            mod_api::LevelDimension::Overworld,
-            mod_api::BlockPos::new(1, 64, 1),
-            self.stone,
-            self.stone,
-            self.air,
-            predicted,
+            mod_api::__private::OnBlockStateChangeCall {
+                dimension: mod_api::LevelDimension::Overworld,
+                pos: mod_api::BlockPos::new(1, 64, 1),
+                state: self.stone,
+                old: self.stone,
+                new: self.air,
+                predicted,
+                actions: &mut actions,
+            },
         );
     }
 }
